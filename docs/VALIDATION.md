@@ -171,13 +171,18 @@ The Results page opened and four of its data files matched the repository. No pa
 backend tests passed on our computer. In the full browser run 93 of 94 passed. The other was a test that clicked in the
 moment in which clicks are now ignored. It was corrected and passed when its file was run again.
 
-## v2.3: the 3D demo has a start and an end (branch only, not on the public site)
+## v2.3: the 3D demo has a start and an end
 
 In one timed run on our computer the guided demo finished after 20.2 seconds and its last movement ended at 23.8 seconds.
 There were five movements, and each one belonged to a stored gateway event. In the 28 seconds after the last one nothing
 moved, while the gateway recorded eight more routine events. The routine traffic of the house is no longer drawn in 3D. It
 is in the Gateway Log and on the 2D map. The box "What is going on" says what each part shows and keeps the owner's Undo,
 Approve and Reject. 101 of 101 browser tests passed.
+
+On the public site (22 December 2026, one timed run at laptop size) the demo finished after 22.6 seconds and the last
+movement ended at 26.2 seconds. Nothing moved in the 26 seconds after it, while the gateway recorded seven more events.
+When the view came back from the camera comparison, the signal of part 2 was drawn again for 0.2 seconds before part 3
+began. Two more runs, at laptop and phone size, ended with the shield, a still picture and no page errors.
 
 ## v2.2.1: the gateway is easy to see in the 3D home
 
