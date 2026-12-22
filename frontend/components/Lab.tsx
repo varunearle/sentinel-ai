@@ -142,7 +142,7 @@ export function Lab() {
         <div className="side">
           {lockShown && <LockCard lab={lab} view={view} />}
           {lab.live ? (
-            <LivePanel lab={lab} live={lab.live} busy={busy} blocked={problem !== null} onReset={resetAll} />
+            <LivePanel lab={lab} live={lab.live} busy={busy} blocked={problem !== null} onReset={resetAll} onCamera={tools.camera} />
           ) : (
           <AttackPanel
             lab={lab}

@@ -37,6 +37,11 @@ class Connection(BaseModel):
     connected: bool
 
 
+class CameraSwitch(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    on: bool
+
+
 class Step(StrEnum):
     scan = "scan"
     password = "password"
@@ -295,6 +300,13 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         if key in LIVE_PLACES:
             only_simulated()
         app.state.labs.set_connected(lab, key, body.connected)
+        return _answer(lab, after)
+
+    @app.post("/api/live/camera")
+    async def live_camera(lab: CurrentLab, body: CameraSwitch, after: After = 0) -> Response:
+        if not app.state.live:
+            raise problem(409, "not_live", "The camera control is only in live mode.")
+        app.state.live.set_camera(body.on)
         return _answer(lab, after)
 
 

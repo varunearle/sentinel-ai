@@ -22,6 +22,8 @@ export type LiveInfo = {
   port_base: number;
   /** Computers that got no answer because both places are taken. */
   refused: string[];
+  /** The real webcam: off, live (real frames), or test (on, no camera to read). */
+  camera: { status: "off" | "live" | "test" };
 };
 
 export type Check = {
@@ -290,4 +292,6 @@ export const api = {
     callState("POST", `/api/home/${encodeURIComponent(key)}/connection?after=${after}`, token, {
       connected,
     }),
+  camera: (token: string, after: number, on: boolean) =>
+    callState("POST", `/api/live/camera?after=${after}`, token, { on }),
 };

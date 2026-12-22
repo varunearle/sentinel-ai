@@ -25,7 +25,7 @@ import sys
 import tempfile
 from collections import Counter
 from contextlib import suppress
-from typing import Any
+from typing import Any, NamedTuple
 
 import h11
 import uvicorn
@@ -34,6 +34,8 @@ from .config import Settings
 from .home import LIVE_PLACES
 from .limits import RateLimiter
 from .network import SUBNET_PREFIX, Request, Response
+from .views import CAMERA_PAGE, JPEG, decoy_room, real_room
+from .webcam import Webcam
 from .sessions import Lab, LabManager, World
 
 log = logging.getLogger("sentinel")
@@ -47,6 +49,13 @@ MAX_OPEN_CONNECTIONS = 200
 REFUSED_KEPT = 10
 
 
+class Served(NamedTuple):
+    status: int
+    content_type: str
+    body: bytes
+    server: str | None
+
+
 class LiveEntrance:
     def __init__(self, labs: LabManager, config: Settings, limiter: RateLimiter) -> None:
         self._labs = labs
@@ -57,6 +66,7 @@ class LiveEntrance:
         self._places: dict[str, str] = {}  # real address -> place in the home
         self._refused: dict[str, None] = {}  # real addresses that got no place, oldest first
         self._open: Counter[str] = Counter()
+        self._webcam = Webcam()
         self._servers: list[asyncio.Server] = []
 
     # The one home
@@ -83,6 +93,7 @@ class LiveEntrance:
                 "address": f"http://{self._config.live_address}:{port}",
                 "port_base": self._config.live_port_base,
                 "refused": list(self._refused),
+                "camera": {"status": self._webcam.state},
             },
         }
 
@@ -96,6 +107,44 @@ class LiveEntrance:
                 return None
             self._places[real_ip] = free[0]
         return self._places[real_ip]
+
+    def set_camera(self, on: bool) -> None:
+        """The owner turns the real webcam on or off. Live mode only."""
+        self._webcam.turn(on)
+
+    def _camera_role(self, lab: Lab, dst_ip: str, diverted: bool) -> str | None:
+        """"real", "decoy", or None for an address that is not a camera."""
+        if dst_ip == lab.home.ip("decoy_camera"):
+            return "decoy"
+        if dst_ip == lab.home.ip("camera"):
+            return "decoy" if diverted else "real"
+        return None
+
+    def serve(self, real_ip: str, port: int, request: Request, wants_page: bool) -> Served | None:
+        """The whole answer to one real request, or None to send nothing at all."""
+        limit = self._config.live_requests_per_minute_per_sender
+        if not self._limiter.allow(f"live:{real_ip}", limit):
+            return None
+        _, lab = self.session()
+        place = self._place_for(real_ip)
+        if place is None:
+            return None
+        dst_ip = f"{SUBNET_PREFIX}{port - self._config.live_port_base}"
+        reply = self._labs.carry_live(lab, place, dst_ip, request)
+        response = reply.response
+        if response is None:
+            return None  # blocked, or nobody there: not one byte goes back
+        role = self._camera_role(lab, dst_ip, lab.world.diverted.get(reply.seq) is not None)
+        if role and request.path == "/snapshot" and request.method in ("GET", "HEAD"):
+            if response.status != 200:
+                return Served(response.status, "application/json", b"{}", response.server)
+            ctype, body = decoy_room() if role == "decoy" else real_room(self._webcam)
+            return Served(200, ctype, body, response.server)
+        if role and request.path == "/" and wants_page:
+            return Served(200, "text/html; charset=utf-8", CAMERA_PAGE.encode(), response.server)
+        if wants_page:
+            return Served(response.status, "text/html; charset=utf-8", _page(response).encode(), response.server)
+        return Served(response.status, "application/json", json.dumps(dict(response.body)).encode(), response.server)
 
     def answer(self, real_ip: str, port: int, request: Request) -> Response | None:
         """What the gateway let through as an answer. None means: say nothing at all."""
@@ -126,6 +175,7 @@ class LiveEntrance:
             raise
 
     async def close(self) -> None:
+        self._webcam.close()
         for server in self._servers:
             server.close()
             server.close_clients()
@@ -151,10 +201,10 @@ class LiveEntrance:
             if read is None:
                 return
             request, wants_page = read
-            response = self.answer(sender, port, request)
-            if response is None:
+            served = self.serve(sender, port, request, wants_page)
+            if served is None:
                 return  # blocked, or nobody there: not one byte goes back
-            writer.write(_to_bytes(conn, request, response, wants_page))
+            writer.write(_to_bytes(conn, request.method, served))
             async with asyncio.timeout(self._config.live_seconds_per_request):
                 await writer.drain()
         except (TimeoutError, OSError, h11.RemoteProtocolError):
@@ -226,26 +276,28 @@ def _credentials(
     return username, password, token
 
 
-def _to_bytes(
-    conn: h11.Connection, request: Request, response: Response, wants_page: bool
-) -> bytes:
-    if wants_page:
-        kind, body = "text/html; charset=utf-8", _page(response).encode()
-    else:
-        kind, body = "application/json", json.dumps(dict(response.body)).encode()
+def _csp(content_type: str) -> str:
+    if content_type.startswith("text/html"):
+        # The camera page loads its own picture and runs its own small script.
+        return ("default-src 'none'; img-src 'self' blob: data:; script-src 'unsafe-inline';"
+                " style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'")
+    return "default-src 'none'"
+
+
+def _to_bytes(conn: h11.Connection, method: str, served: Served) -> bytes:
     headers = [
-        ("Content-Type", kind),
-        ("Content-Length", str(len(body))),
+        ("Content-Type", served.content_type),
+        ("Content-Length", str(len(served.body))),
         ("Cache-Control", "no-store"),
         ("X-Content-Type-Options", "nosniff"),
-        ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:"),
+        ("Content-Security-Policy", _csp(served.content_type)),
         ("Connection", "close"),
     ]
-    if response.server:
-        headers.append(("Server", response.server))
-    out = conn.send(h11.Response(status_code=response.status, headers=headers)) or b""
-    if request.method != "HEAD":
-        out += conn.send(h11.Data(data=body)) or b""
+    if served.server:
+        headers.append(("Server", served.server))
+    out = conn.send(h11.Response(status_code=served.status, headers=headers)) or b""
+    if method != "HEAD":
+        out += conn.send(h11.Data(data=served.body)) or b""
     return out
 
 

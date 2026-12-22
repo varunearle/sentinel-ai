@@ -92,14 +92,14 @@ def live(make_live):
 
 
 def test_a_real_request_is_answered_and_recorded_with_its_real_address(live):
-    answer = live.send("camera", GET % b"Accept: text/html\r\n")
+    answer = live.send("bulb", GET % b"Accept: text/html\r\n")
     assert answer.startswith(b"HTTP/1.1 200")
-    assert b"LabCam C1" in answer
+    assert b"LabBulb B1" in answer  # a non-camera device shows its plain page
     [event] = live.real_events()
     state = live.state()
     sender = next(d for d in state["home"] if d["ip"] == event["src_ip"])
     assert (sender["label"], sender["real_ip"]) == ("Unknown device 1", "127.0.0.1")
-    assert (event["dst_ip"], event["path"]) == (live.lab.home.ip("camera"), "/")
+    assert (event["dst_ip"], event["path"]) == (live.lab.home.ip("bulb"), "/")
     assert state["live"]["address"] == f"http://127.0.0.1:{live.port('camera')}"
 
 
@@ -371,3 +371,124 @@ def camera_octet(live):
 
 def laptop_headers(live):
     return {"Authorization": f"Bearer {live.app.state.live.session()[0]}"}
+
+
+# --- Stage 3: the webcam and the decoy room ------------------------------------
+
+from sentinel.webcam import Webcam
+
+
+def html(live, port, path="/"):
+    return http_raw(live, port, "GET", path, [b"Accept: text/html"])
+
+
+def http_raw(live, port, method, path, extra_headers, login=None):
+    headers = [b"Host: x", *extra_headers]
+    if login:
+        raw = base64.b64encode(f"{login[0]}:{login[1]}".encode()).decode()
+        headers.append(f"Authorization: Basic {raw}".encode())
+    request = f"{method} {path} HTTP/1.1\r\n".encode() + b"\r\n".join(headers) + b"\r\n\r\n"
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
+        s.sendall(request)
+        answer = read_all(s)
+    if not answer:
+        return None
+    head, _, body = answer.partition(b"\r\n\r\n")
+    status = int(head.split(b" ", 2)[1])
+    ctype = next((l.split(b": ", 1)[1] for l in head.split(b"\r\n") if l.lower().startswith(b"content-type")), b"")
+    return status, ctype.decode(), body
+
+
+def snapshot(live, port, login=("admin", "admin")):
+    return http_raw(live, port, "GET", "/snapshot", [b"Accept: image/*"], login=login)
+
+
+def test_the_camera_address_serves_a_login_page_not_a_device_page(live):
+    status, ctype, body = html(live, live.base + camera_octet(live))
+    assert status == 200 and ctype.startswith("text/html")
+    assert b"Show camera" in body and b"Camera" in body
+
+
+def test_without_a_login_the_snapshot_is_refused(live):
+    status, _, _ = snapshot(live, live.base + camera_octet(live), login=None)
+    assert status == 401
+
+
+def test_the_real_camera_shows_a_test_picture_when_turned_on_here(live):
+    live.app.state.live.set_camera(True)
+    assert live.state()["live"]["camera"]["status"] == "test"  # no capturer on the test machine
+    status, ctype, body = snapshot(live, live.base + camera_octet(live))
+    assert status == 200 and ctype == "image/svg+xml"
+    assert b"not a real camera" in body
+
+
+def test_the_camera_is_off_until_the_owner_turns_it_on(live):
+    status, ctype, body = snapshot(live, live.base + camera_octet(live))
+    assert status == 200 and b"camera is off" in body.lower()
+
+
+def test_after_diversion_the_same_address_shows_the_empty_room(live):
+    laptop = Laptop(live, sender="127.0.0.1")
+    live.app.state.live.set_camera(True)
+    laptop.search()
+    laptop.passwords()  # score passes 50, so the real camera is now diverted
+    assert laptop.score() >= 50
+    port = live.base + camera_octet(live)
+    status, ctype, body = snapshot(live, port)  # same address as before
+    assert status == 200 and ctype == "image/svg+xml"
+    assert b"No motion" in body and b"not a real camera" not in body
+
+
+def test_the_decoy_room_and_the_real_view_never_say_which_is_which(live):
+    live.app.state.live.set_camera(True)
+    real = snapshot(live, live.base + camera_octet(live))
+    decoy_octet = int(live.lab.home.ip("decoy_camera").rpartition(".")[2])
+    decoy = snapshot(live, live.base + decoy_octet)
+    for _, _, body in (real, decoy):
+        assert b"decoy" not in body.lower() and b"fake" not in body.lower()
+    assert b"No motion" in decoy[2]
+
+
+def test_a_blocked_computer_gets_no_picture(live):
+    laptop = Laptop(live, sender="127.0.0.1")
+    live.app.state.live.set_camera(True)
+    for step in (laptop.search, laptop.passwords, laptop.files, laptop.use_key):
+        step()
+    assert snapshot(live, live.base + camera_octet(live)) is None
+
+
+def test_the_camera_control_is_refused_outside_live_mode(make_api):
+    _, api = make_api()
+    token = api.post("/api/session").json()["token"]
+    answer = api.post("/api/live/camera", headers={"Authorization": f"Bearer {token}"}, json={"on": True})
+    assert answer.status_code == 409
+
+
+def test_a_fake_capturer_gives_a_live_state_and_real_frame():
+    calls = []
+
+    def builder(tool, path):
+        path.write_bytes(b"\xff\xd8JPEGBYTES\xff\xd9")  # pretend a camera wrote a frame
+        calls.append(tool)
+        return ["true"]
+
+    cam = Webcam(capturer=("true", builder))
+    try:
+        cam.turn(True)
+        for _ in range(50):
+            if cam.state == "live":
+                break
+            time.sleep(0.05)
+        assert cam.state == "live"
+        assert cam.frame() == b"\xff\xd8JPEGBYTES\xff\xd9"
+    finally:
+        cam.turn(False)
+    assert cam.state == "off" and cam.frame() is None
+
+
+def test_turning_the_webcam_off_stops_it_and_forgets_the_frame():
+    cam = Webcam(capturer=("true", lambda t, p: (p.write_bytes(b"\xff\xd8x\xff\xd9"), ["true"])[1]))
+    cam.turn(True)
+    time.sleep(0.3)
+    cam.turn(False)
+    assert cam.frame() is None and cam.state == "off"

@@ -1,16 +1,48 @@
 import type { LabState, LiveInfo } from "@/lib/api";
 import { clockTime, howItEnded, isReal, whatHappened } from "@/lib/describe";
 
-type Props = { lab: LabState; live: LiveInfo; busy: string | null; blocked: boolean; onReset: () => void };
+type Props = {
+  lab: LabState;
+  live: LiveInfo;
+  busy: string | null;
+  blocked: boolean;
+  onReset: () => void;
+  onCamera: (on: boolean) => void;
+};
 
-/** What to open on the other laptop, and which real computers have sent something. */
-export function LivePanel({ lab, live, busy, blocked, onReset }: Props) {
+const CAMERA_NOTE: Record<string, string> = {
+  off: "The camera is off. The other laptop sees an off screen at the camera's address.",
+  live: "On. The Mac's webcam is live. Nothing is recorded or sent off this Mac.",
+  test: "On, but no camera could be read on this Mac, so a labelled test picture is shown. It is not a real camera.",
+};
+
+/** What to open on the other laptop, the real computers seen, and the webcam switch. */
+export function LivePanel({ lab, live, busy, blocked, onReset, onCamera }: Props) {
   const senders = lab.home.filter((d) => d.real_ip);
+  const camera = live.camera.status;
+  const on = camera !== "off";
   return (
     <section className="attack live-panel" aria-labelledby="live-title">
       <h2 id="live-title">Real computers</h2>
       <p>Open this on the other laptop:</p>
       <p className="live-address">{live.address}</p>
+      <p className="muted">This address is the camera. Other devices are at the next-door ports.</p>
+
+      <div className="camera-switch">
+        <button
+          type="button"
+          className={on ? "primary" : ""}
+          disabled={busy !== null || blocked}
+          aria-pressed={on}
+          onClick={() => onCamera(!on)}
+        >
+          {busy === "camera-on" || busy === "camera-off" ? "Switching" : on ? "Turn camera off" : "Turn camera on"}
+        </button>
+        <p className={`muted ${camera === "live" ? "camera-live" : ""}`} role="status">
+          {CAMERA_NOTE[camera]}
+        </p>
+      </div>
+
       {senders.length === 0 ? (
         <p role="status">No computer has sent a request yet.</p>
       ) : (

@@ -192,6 +192,7 @@ export function useLab() {
     [run],
   );
   const attackNow = useCallback((step: AttackStep) => runNow((t, after) => api.attack(t, after, step)), [runNow]);
+  const camera = (on: boolean) => act(on ? "camera-on" : "camera-off", (t, after) => api.camera(t, after, on));
   const resetNow = useCallback(() => runNow(api.reset), [runNow]);
   const labKey = useCallback(() => `${labs.current}:${current.current?.generation}`, []);
 
@@ -228,5 +229,6 @@ export function useLab() {
     resetNow,
     labKey,
     connect: (key: string, on: boolean) => act(key, (t, after) => api.connect(t, after, key, on)),
+    camera,
   };
 }
