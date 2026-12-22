@@ -18,6 +18,7 @@ from typing import Any
 
 from .agent import CaseFile
 from .attacker import Attacker
+from .boards import BoardQueue
 from .checks import FOUND, CheckResult, check_device
 from .config import Settings
 from .deception import Honeytoken
@@ -29,6 +30,7 @@ from .home import (
     DECOY_MACS,
     EXPECTED_OUTBOUND,
     EXPECTED_TRAFFIC,
+    LOCK_LOGIN,
     REGISTERED_MACS,
     SHARED_DEVICES,
     Home,
@@ -84,6 +86,7 @@ class World:
             home.gateway.on_event = self.defence.observe
             home.gateway.policy = self.defence.decide
         self.attacker = Attacker(home.link("attacker"))
+        self.boards = BoardQueue({key: home.ip(key) for key in home.hosts}, home.lock_keys, LOCK_LOGIN)
         self.investigations = Investigations()
         self.shown_events: set[int] = set()  # events that lists on the page link to
         # The latest device check: "not_run", "done", "partial" or "failed".
@@ -249,6 +252,8 @@ class LabManager:
             lab.home.run_guest_visit()
         elif name == "phone":
             lab.home.run_phone_misuse()
+        elif name == "door":
+            lab.home.run_owner_opens_door()
         else:
             lab.home.run_unknown_upload()
         self._save_events(lab)
@@ -362,6 +367,12 @@ class LabManager:
             # Last, so an investigator can only read what is already stored.
             self._desk.refresh(_Bench(self, lab, lab.world))
             self._save_defence(lab, lists_changed=noticed)
+        try:
+            # Last and on its own: the boards only hear what was already recorded,
+            # and a fault in them must not disturb anything above.
+            lab.world.boards.collect(events)
+        except Exception:
+            log.exception("the board queue failed")
         return len(events)
 
     def _save_defence(self, lab: Lab, *, lists_changed: bool = True) -> None:
@@ -426,6 +437,7 @@ class LabManager:
             ],
             "attacker": self._transcript(lab),
             "events": self._store.events_after(lab.id, after),
+            "boards": _boards_or_none(lab, after),
         }
 
 
@@ -522,6 +534,15 @@ def _check_or_none(link: Link, device: Found) -> list[CheckResult] | None:
         return check_device(link, device)
     except Exception:
         log.exception("the check of one device failed")
+        return None
+
+
+def _boards_or_none(lab: Lab, after: int) -> dict[str, Any] | None:
+    """Without the boards, everything else on the page still works."""
+    try:
+        return lab.world.boards.state(after)
+    except Exception:
+        log.exception("the board queue failed")
         return None
 
 

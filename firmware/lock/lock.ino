@@ -1,11 +1,13 @@
 // SENTINEL AI smart lock, for an Arduino Uno (ATmega328P).
 //
 // One line each way at 9600 baud:
-//   PAIR <key>            the key that may open this lock
+//   PAIR <key>            the only key that may open this lock
+//   COUNT <n>             unlock requests that reached the lock before it was switched on
 //   UNLOCK <seq> <key>    answered by  OK <seq> OPEN  or  NO <seq> LOCKED
-//   STATUS <seq>          answered the same way, from the servo's position
+//   STATUS <seq>          answered the same way, from the bolt's position
 //
 // The lock compares the key itself. Without PAIR it never opens.
+#include <BoardLine.h>
 #include <LiquidCrystal.h>
 #include <Servo.h>
 
@@ -15,68 +17,64 @@ const unsigned long OPEN_MS = 5000, FLASH_MS = 1200;
 
 LiquidCrystal lcd(12, 11, 5, 4, 3, 2);
 Servo bolt;
-char line[64], paired[17] = "";
-byte used = 0;
-bool overlong = false, isOpen = false;
+BoardLine line;
+char paired[17] = "";
+bool isOpen = false, refusing = false;
 unsigned long openedAt = 0, refusedAt = 0;
-bool refusing = false;
-unsigned int reached = 0;
+unsigned int tries = 0;
 
 void show(const __FlashStringHelper *text) {
   lcd.setCursor(0, 0);
   lcd.print(text);
   lcd.setCursor(0, 1);
   lcd.print(F("Requests: "));
-  lcd.print(reached);
+  lcd.print(tries);
   lcd.print(F("     "));
 }
 
-void answer(const char *seq) {
-  Serial.print(isOpen ? F("OK ") : F("NO "));
-  Serial.print(seq);
-  Serial.println(isOpen ? F(" OPEN") : F(" LOCKED"));
+void showBolt() { show(isOpen ? F("OPEN            ") : F("LOCKED          ")); }
+
+void answer(bool open) { line.answer(open ? F("OK") : F("NO"), open ? F("OPEN") : F("LOCKED")); }
+
+void open() {
+  isOpen = true;
+  openedAt = millis();
+  refusing = false;
+  digitalWrite(RED_PIN, LOW);
+  digitalWrite(GREEN_PIN, HIGH);
+  bolt.write(OPEN_ANGLE);
+  tone(BUZZER_PIN, 1800, 120);
+  showBolt();
 }
 
 void close() {
   isOpen = false;
   bolt.write(CLOSED_ANGLE);
   digitalWrite(GREEN_PIN, LOW);
+  showBolt();
 }
 
-void unlock(const char *seq, const char *key) {
-  reached++;
-  if (paired[0] && strcmp(key, paired) == 0) {
-    isOpen = true;
-    openedAt = millis();
-    refusing = false;
-    digitalWrite(RED_PIN, LOW);
-    digitalWrite(GREEN_PIN, HIGH);
-    bolt.write(OPEN_ANGLE);
-    tone(BUZZER_PIN, 1800, 120);
-    show(F("OPEN            "));
-    answer(seq);
-    return;
-  }
+void refuse() {
   refusing = true;
   refusedAt = millis();
   tone(BUZZER_PIN, 300, 400);
-  show(isOpen ? F("OPEN, KEY WRONG ") : F("KEY REFUSED     "));
-  Serial.print(F("NO "));
-  Serial.print(seq);
-  Serial.println(F(" LOCKED"));
+  show(F("KEY REFUSED     "));
 }
 
-void handle(char *text) {
-  char *command = strtok(text, " "), *first = strtok(NULL, " "), *second = strtok(NULL, " ");
-  if (!command || !first) return;
-  if (strcmp(command, "PAIR") == 0 && !second && strlen(first) < sizeof paired) {
-    strcpy(paired, first);
-  } else if (strcmp(command, "UNLOCK") == 0) {
-    unlock(first, second ? second : "");
-  } else if (strcmp(command, "STATUS") == 0) {
-    reached++;
-    show(isOpen ? F("OPEN            ") : F("LOCKED          "));
-    answer(first);
+void handle() {
+  if (line.is("PAIR")) {
+    if (strlen(line.first) < sizeof paired) strcpy(paired, line.first);
+  } else if (line.is("COUNT")) {
+    tries = atoi(line.first);
+    showBolt();
+  } else if (line.is("UNLOCK")) {
+    tries++;
+    bool right = paired[0] && line.second && strcmp(line.second, paired) == 0;
+    if (right) open();
+    else refuse();
+    answer(right);
+  } else if (line.is("STATUS")) {
+    answer(isOpen);
   }
 }
 
@@ -87,33 +85,19 @@ void setup() {
   bolt.attach(SERVO_PIN);
   bolt.write(CLOSED_ANGLE);
   lcd.begin(16, 2);
-  show(F("LOCKED          "));
+  showBolt();
   Serial.println(F("READY"));
 }
 
 void loop() {
-  while (Serial.available()) {
-    char c = Serial.read();
-    if (c == '\n') {
-      line[used] = 0;
-      if (!overlong) handle(line);
-      used = 0;
-      overlong = false;
-    } else if (c >= ' ') {
-      if (used < sizeof line - 1) line[used++] = c;
-      else overlong = true;
-    }
-  }
-  if (isOpen && millis() - openedAt >= OPEN_MS) {
-    close();
-    show(F("LOCKED          "));
-  }
+  if (line.read()) handle();
+  if (isOpen && millis() - openedAt >= OPEN_MS) close();
   if (refusing) {
     unsigned long since = millis() - refusedAt;
     digitalWrite(RED_PIN, since < FLASH_MS && (since / 150) % 2 == 0);
     if (since >= FLASH_MS) {
       refusing = false;
-      show(isOpen ? F("OPEN            ") : F("LOCKED          "));
+      showBolt();
     }
   }
 }

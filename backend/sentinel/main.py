@@ -43,6 +43,7 @@ class Step(StrEnum):
 
 class Scenario(StrEnum):
     guest = "guest"
+    door = "door"
     outbound = "outbound"
     phone = "phone"
 

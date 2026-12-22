@@ -11,6 +11,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .boards import LockKeys
 from .deception import BAIT_PATH, DECOY_LOGIN, Honeytokens, decoy_camera_handler
 from .network import Gateway, Host, Link, Request, Response, Service
 
@@ -56,7 +57,9 @@ def device_handler(
     return handle
 
 
-def build_hosts(honeytokens: Honeytokens | None = None) -> tuple[Host, ...]:
+def build_hosts(
+    honeytokens: Honeytokens | None = None, lock_keys: LockKeys | None = None
+) -> tuple[Host, ...]:
     camera = device_handler(
         "LabCam-httpd",
         {"type": "camera", "model": "LabCam C1", "firmware": "1.2.0"},
@@ -68,14 +71,20 @@ def build_hosts(honeytokens: Honeytokens | None = None) -> tuple[Host, ...]:
         },
         CAMERA_LOGIN,
     )
-    lock = device_handler(
+    lock_server = device_handler(
         "LabLock-httpd",
         {"type": "lock", "model": "LabLock L2", "firmware": "3.1.4"},
         {"/status": {"locked": True}},
         LOCK_LOGIN,
         # Needs the owner's login. A token alone never opens it.
-        {"/unlock": lambda: {"locked": True, "note": "the lab lock never opens"}},
+        {"/unlock": lambda: {"locked": False, "locks_again_after_seconds": 5}},
     )
+
+    def lock(request: Request) -> Response:
+        if lock_keys and (request.method, request.path) == ("POST", "/unlock"):
+            lock_keys.read(request)
+        return lock_server(request)
+
     bulb_state = {"on": True, "brightness": 70}
 
     def toggle_bulb() -> Mapping[str, Any]:
@@ -155,7 +164,8 @@ class Home:
     def __init__(self, rng: random.Random) -> None:
         self.gateway = Gateway(rng)
         self.honeytokens = Honeytokens()
-        self.hosts = {h.key: h for h in build_hosts(self.honeytokens)}
+        self.lock_keys = LockKeys()
+        self.hosts = {h.key: h for h in build_hosts(self.honeytokens, self.lock_keys)}
         self._links: dict[str, Link] = {}
         self._online: set[str] = set()
         self._next_routine = 0
@@ -217,6 +227,12 @@ class Home:
         guest.request(bulb, 80, Request("POST", "/toggle"), tls=False)
         for typo in ("lab-speaker-4Hx9-Ceder", "lab-speaker-4Hx9-cedar"):
             guest.request(speaker, 8443, Request("POST", "/login", "owner", typo), tls=True)
+
+    def run_owner_opens_door(self) -> None:
+        """The owner's phone opens the lock with the owner's login, like any other request."""
+        self.set_connected("owner_phone", True)
+        request = Request("POST", "/unlock", *LOCK_LOGIN)
+        self._links["owner_phone"].request(self.ip("lock"), 443, request, tls=True)
 
     def run_phone_misuse(self) -> None:
         """An infected owner's phone opens the bait file and uses its token on the lock."""

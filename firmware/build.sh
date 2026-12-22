@@ -6,9 +6,9 @@ set -eu
 cd "$(dirname "$0")"
 out=../frontend/public/firmware
 mkdir -p "$out"
-for sketch in */; do
-  name=${sketch%/}
+for sketch in */*.ino; do
+  name=${sketch%/*}
   build=$(mktemp -d)
-  arduino-cli compile --fqbn arduino:avr:uno --warnings all --output-dir "$build" "$name"
+  arduino-cli compile --fqbn arduino:avr:uno --warnings all --libraries libraries --output-dir "$build" "$name"
   cp "$build/$name.ino.hex" "$out/$name.hex"
 done
