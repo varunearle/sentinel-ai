@@ -1,0 +1,157 @@
+
+Running 54 tests using 2 workers
+
+  ✓   1 e2e/logic.spec.ts:35:1 › the demo never reports a step the server did not confirm (4ms)
+  ✓   2 e2e/logic.spec.ts:28:1 › only a complete lab state is accepted (5ms)
+  ✓   4 e2e/logic.spec.ts:68:1 › a device check that broke never reads as clean (2ms)
+  ✓   3 e2e/logic.spec.ts:58:1 › the last check of the demo accepts only new requests that the gateway stopped (2ms)
+  ✓   5 e2e/logic.spec.ts:76:1 › the demo stops when the lab was reset by somebody else (1ms)
+  ✓   6 e2e/logic.spec.ts:110:1 › missing results are never turned into numbers (2ms)
+  ✓   7 e2e/logic.spec.ts:120:1 › results are counted from the runs, and failures are left out (1ms)
+  ✓   8 e2e/pages.spec.ts:11:1 › the results page shows exactly what the recorded runs give (3.6s)
+  ✓   9 e2e/pages.spec.ts:39:1 › the evidence files are the ones the page was made from (4.2s)
+  ✓  10 e2e/pages.spec.ts:54:1 › everything works with the keyboard (5.3s)
+  ✓  11 e2e/pages.spec.ts:83:1 › every control has a name (11.2s)
+  ✓  12 e2e/pages.spec.ts:119:1 › text has enough contrast (10.8s)
+  ✓  13 e2e/pages.spec.ts:136:3 › phone › the story, the decision and the controls come first, and nothing overflows (6.8s)
+  ✓  14 e2e/pages.spec.ts:164:5 › phone › /results fits a phone (3.0s)
+  ✓  15 e2e/pages.spec.ts:164:5 › phone › /privacy fits a phone (3.1s)
+  ✓  16 e2e/pages.spec.ts:164:5 › phone › /terms fits a phone (2.9s)
+  ✓  18 e2e/pages.spec.ts:181:1 › privacy and terms still work (3.9s)
+  ✓  17 e2e/pages.spec.ts:172:1 › the whole gateway log fits a laptop (6.1s)
+  ✓  19 e2e/story.spec.ts:5:1 › a new lab is idle and invents nothing (5.7s)
+  ✓  20 e2e/story.spec.ts:23:1 › the first screen fits 1366 by 768 at every step (6.3s)
+  ✓  21 e2e/story.spec.ts:46:1 › normal traffic arrives live and is drawn from stored events (6.4s)
+  ✓  23 e2e/story.spec.ts:90:1 › undo ends the block and says what is still in force (5.2s)
+  ✓  22 e2e/story.spec.ts:57:1 › the full attack is shown step by step and blocked (9.5s)
+  ✓  24 e2e/story.spec.ts:105:3 › the owner's phone is never blocked without an answer: Approve (4.7s)
+  ✓  25 e2e/story.spec.ts:105:3 › the owner's phone is never blocked without an answer: Reject (5.6s)
+  ✓  26 e2e/story.spec.ts:122:1 › a guest visit is not treated as an attack (5.1s)
+  ✓  27 e2e/story.spec.ts:131:1 › a reload shows the same lab (6.8s)
+  ✓  29 e2e/story.spec.ts:161:1 › details: report source, score, evidence, timeline, devices and logs (7.5s)
+  ✓  30 e2e/story.spec.ts:205:1 › no raw key or password is on the page or sent to it (9.2s)
+  ✓  28 e2e/story.spec.ts:140:1 › the guided demo runs the real attack and ends with a stopped request (26.3s)
+  ✓  31 e2e/story.spec.ts:219:1 › two visitors never see each other's incidents (9.4s)
+  ✓  33 e2e/trouble.spec.ts:18:1 › no backend: an error with a retry that works (3.4s)
+  ✓  34 e2e/trouble.spec.ts:28:1 › a broken answer is an error, not a crash (2.7s)
+  ✓  32 e2e/trouble.spec.ts:7:1 › waking server: it says so, then starts (10.4s)
+  ✓  35 e2e/trouble.spec.ts:40:1 › a lost connection is never shown as live (5.8s)
+  ✓  37 e2e/trouble.spec.ts:63:1 › a failed attack step is not shown as done (3.7s)
+  ✓  36 e2e/trouble.spec.ts:54:1 › a slow server is not shown as live either (12.9s)
+  ✘  38 e2e/trouble.spec.ts:72:1 › a failed undo does not claim the block ended (1.1m)
+  ✘  39 e2e/trouble.spec.ts:82:1 › fast double clicks send one request (1.1m)
+  ✘  40 e2e/trouble.spec.ts:96:1 › the demo starts once, can be stopped, and continues where it stopped (1.1m)
+  ✘  41 e2e/trouble.spec.ts:113:1 › a step that fails stops the demo and can be tried again (1.1m)
+  ✓  43 e2e/trouble.spec.ts:137:1 › reset during a slow step does not let the old step into the new lab (32.0s)
+  ✓  42 e2e/trouble.spec.ts:125:1 › reset during the demo stops it and leaves nothing behind (44.4s)
+  ✓  45 e2e/trouble.spec.ts:168:1 › only a report the AI wrote is called AI-generated (5.9s)
+  ✓  46 e2e/trouble.spec.ts:185:1 › reset still works while another request is running (9.2s)
+  ✓  47 e2e/trouble.spec.ts:199:1 › after an undo the report describes the response still in force (4.8s)
+  ✓  44 e2e/trouble.spec.ts:152:1 › reset clears a pending approval and the demo starts clean after an attack (29.3s)
+  ✓  49 e2e/trouble.spec.ts:231:3 › the notice about an earlier lab goes away with an attack step (3.4s)
+  ✓  50 e2e/trouble.spec.ts:231:3 › the notice about an earlier lab goes away with the guided demo (3.7s)
+  ✓  51 e2e/trouble.spec.ts:231:3 › the notice about an earlier lab goes away with a reset (3.5s)
+  ✓  52 e2e/truth.spec.ts:25:3 › all views name the device that really answered, round 1 (7.8s)
+  ✓  48 e2e/trouble.spec.ts:207:1 › the demo does not finish when the last request was not stopped (24.7s)
+  ✓  53 e2e/truth.spec.ts:25:3 › all views name the device that really answered, round 2 (8.6s)
+  ✓  54 e2e/truth.spec.ts:25:3 › all views name the device that really answered, round 3 (7.8s)
+
+
+  1) e2e/trouble.spec.ts:72:1 › a failed undo does not claim the block ended ───────────────────────
+
+    Test timeout of 60000ms exceeded.
+
+    Error: page.goto: net::ERR_ABORTED; maybe frame was detached?
+    Call log:
+      - navigating to "https://sentinel-ai-eight-psi.vercel.app/", waiting until "load"
+
+
+       at helpers.ts:12
+
+      10 |
+      11 | export async function open(page: Page) {
+    > 12 |   await page.goto("/");
+         |              ^
+      13 |   await expect(page.getByRole("button", { name: "Run guided demo" })).toBeEnabled({ timeout: 90_000 });
+      14 | }
+      15 |
+        at open (/Users/evarunsai/Documents/cyber-hackathon/app/frontend/e2e/helpers.ts:12:14)
+        at /Users/evarunsai/Documents/cyber-hackathon/app/frontend/e2e/trouble.spec.ts:73:9
+
+    Error Context: test-results/trouble-a-failed-undo-does-not-claim-the-block-ended/error-context.md
+
+  2) e2e/trouble.spec.ts:82:1 › fast double clicks send one request ────────────────────────────────
+
+    Test timeout of 60000ms exceeded.
+
+    Error: page.goto: net::ERR_ABORTED; maybe frame was detached?
+    Call log:
+      - navigating to "https://sentinel-ai-eight-psi.vercel.app/", waiting until "load"
+
+
+       at helpers.ts:12
+
+      10 |
+      11 | export async function open(page: Page) {
+    > 12 |   await page.goto("/");
+         |              ^
+      13 |   await expect(page.getByRole("button", { name: "Run guided demo" })).toBeEnabled({ timeout: 90_000 });
+      14 | }
+      15 |
+        at open (/Users/evarunsai/Documents/cyber-hackathon/app/frontend/e2e/helpers.ts:12:14)
+        at /Users/evarunsai/Documents/cyber-hackathon/app/frontend/e2e/trouble.spec.ts:85:9
+
+    Error Context: test-results/trouble-fast-double-clicks-send-one-request/error-context.md
+
+  3) e2e/trouble.spec.ts:96:1 › the demo starts once, can be stopped, and continues where it stopped 
+
+    Test timeout of 60000ms exceeded.
+
+    Error: page.goto: net::ERR_NAME_NOT_RESOLVED at https://sentinel-ai-eight-psi.vercel.app/
+    Call log:
+      - navigating to "https://sentinel-ai-eight-psi.vercel.app/", waiting until "load"
+
+
+       at helpers.ts:12
+
+      10 |
+      11 | export async function open(page: Page) {
+    > 12 |   await page.goto("/");
+         |              ^
+      13 |   await expect(page.getByRole("button", { name: "Run guided demo" })).toBeEnabled({ timeout: 90_000 });
+      14 | }
+      15 |
+        at open (/Users/evarunsai/Documents/cyber-hackathon/app/frontend/e2e/helpers.ts:12:14)
+        at /Users/evarunsai/Documents/cyber-hackathon/app/frontend/e2e/trouble.spec.ts:99:9
+
+    Error Context: test-results/trouble-the-demo-starts-on-b098f--continues-where-it-stopped/error-context.md
+
+  4) e2e/trouble.spec.ts:113:1 › a step that fails stops the demo and can be tried again ───────────
+
+    Test timeout of 60000ms exceeded.
+
+    Error: page.goto: net::ERR_NAME_NOT_RESOLVED at https://sentinel-ai-eight-psi.vercel.app/
+    Call log:
+      - navigating to "https://sentinel-ai-eight-psi.vercel.app/", waiting until "load"
+
+
+       at helpers.ts:12
+
+      10 |
+      11 | export async function open(page: Page) {
+    > 12 |   await page.goto("/");
+         |              ^
+      13 |   await expect(page.getByRole("button", { name: "Run guided demo" })).toBeEnabled({ timeout: 90_000 });
+      14 | }
+      15 |
+        at open (/Users/evarunsai/Documents/cyber-hackathon/app/frontend/e2e/helpers.ts:12:14)
+        at /Users/evarunsai/Documents/cyber-hackathon/app/frontend/e2e/trouble.spec.ts:114:9
+
+    Error Context: test-results/trouble-a-step-that-fails--19c91-demo-and-can-be-tried-again/error-context.md
+
+  4 failed
+    e2e/trouble.spec.ts:72:1 › a failed undo does not claim the block ended ────────────────────────
+    e2e/trouble.spec.ts:82:1 › fast double clicks send one request ─────────────────────────────────
+    e2e/trouble.spec.ts:96:1 › the demo starts once, can be stopped, and continues where it stopped 
+    e2e/trouble.spec.ts:113:1 › a step that fails stops the demo and can be tried again ────────────
+  50 passed (5.5m)

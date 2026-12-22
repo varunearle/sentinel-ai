@@ -1,0 +1,128 @@
+# Validation for v1.0
+
+All of this was run on 22 December 2026 (IST) on our own simulated system. "NOT RUN" means exactly that.
+
+## Summary
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Backend tests | 367 passed, 0 failed | [backend-tests.txt](checkpoint-5/backend-tests.txt) |
+| Browser tests, local | 54 passed, 0 failed | [browser-tests-local.txt](checkpoint-5/browser-tests-local.txt) |
+| Browser tests, live site | 50 of 54 passed. The other 4 lost their connection when this computer changed networks, and passed in a [rerun](checkpoint-5/browser-tests-live-rerun.txt) | [browser-tests-live.txt](checkpoint-5/browser-tests-live.txt) |
+| 23 release scenarios on the live site, laptop and phone size | 23 of 23 on both sizes | [live-walk.txt](checkpoint-5/live-walk.txt) and pictures |
+| README followed in a clean clone | installs, builds, starts, tests pass | below |
+| Known problems in dependencies | none found by `pip-audit` and `npm audit` | below |
+| Secrets in the whole Git history | none found | below |
+| Real AI report | **NOT RUN**, no key was set on the server | below |
+| 40 visitors at once | 40 of 40 finished, slowly | [load-40-visitors.json](checkpoint-5/load-40-visitors.json) |
+| Real cold start of the server | **NOT RUN**, see below | below |
+
+## Benchmark
+
+- Run `20261222-112557`, 22 December 2026, 16:55:57 IST, on the live server, version `1e2c7c0c9bf3`
+- 70 runs, 0 failed: 30 attacks, 30 guest visits, 10 infected owner's phones
+- 30 of 30 attacks detected and contained. 0 of 30 guest visits raised an alert. 0 of 10 owner's phones blocked without asking. 60 of 60 test requests as expected
+- Server processing time to an active block: median 0.185 ms (from 0.152 to 0.326), 30 runs
+- Server processing time to a confirmed block: median 0.220 ms (from 0.181 to 84.904), 30 runs. The slowest run is kept
+- Clock: `time.perf_counter_ns`, start and end in the same process. No network time
+- Script SHA-256: `3e0a202434051addd39c7b64b294009491e7feb58eea43e58c0e605cc21c4640`
+- [Script](../frontend/public/evidence/20261222-112557/benchmark.py.txt), [output](../frontend/public/evidence/20261222-112557/output.txt), [data](../frontend/public/evidence/20261222-112557/results.json), and the [Results page](https://sentinel-ai-eight-psi.vercel.app/results)
+
+The older benchmark `20261222-100254` used wall-clock time and an older version. Its times are not comparable and are not
+shown on the Results page.
+
+## Load tests on the live server
+
+Made with `backend/load_test.py`. All visitors used one computer and so **one network address**. We have not tested 40
+visitors on 40 different addresses.
+
+| Test | Version | Labs opened | Visits finished | Isolation held | Refused | Server errors | Attack step, half within / slowest | News, half within / slowest |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 40 visitors, before the fix | `8688626a2e01` | 40 of 40 | 20 of 40 | 40 of 40 | 20 | 0 | 2.5 s / 4.7 s | 2.2 s / 5.9 s |
+| 40 visitors, after the fix | `78f48ed3d5eb` | 40 of 40 | 40 of 40 | 40 of 40 | 0 | 0 | 3.7 s / 9.4 s | 3.1 s / 9.0 s |
+| 15 visitors and one who sends too much | `78f48ed3d5eb` | 15 of 15 | 15 of 15 | 15 of 15 | 0 | 0 | 1.4 s / 3.2 s | 1.1 s / 5.0 s |
+
+The visitor who sent 10 requests a second was refused 111 times. Nobody else was refused.
+
+The load tests ran on the versions in the table. The release adds only small changes to report checks and pages after them.
+
+- Every visitor opened a lab, ran the guided demo with its pauses while asking for news every two seconds, reset, answered an
+  approval, and tried to approve an action in a neighbour's lab with their own key. Every such try was refused.
+- **Slow answers.** The free server has a small share of a processor. With 40 full demos at once, half of the answers took more than
+  3 seconds. Nothing failed, but the dashboard feels slow. A bigger server is the fix.
+- **A problem this test found.** In the first run 20 of 40 owners could not answer their approval, because the attack
+  steps of others on the same address had used up the shared limit. Decisions now have their own limit. The first result
+  is kept in [load-40-visitors-before-fix.json](checkpoint-5/load-40-visitors-before-fix.json).
+
+### Changed limits, and what they cost in safety
+
+| Limit | Before | Now | Why, and the price |
+| --- | --- | --- | --- |
+| New labs a minute, per address | 20 | 60 | A class of 40 on one Wi-Fi arrives together. One address can now make the server do about 3 times as much start-up work |
+| Labs held, per address | 40 | 60 of 100 | Room for reloads. One address can still never hold all labs, and when labs run out the address holding the most gives way first |
+| Resets a minute, per address | 300 | 100 | Lowered, because a reset checks all devices again |
+| Owner's decisions | shared with attack steps | counted apart, same size | A busy neighbour cannot stop an owner |
+
+Limits for each lab, for scans and for AI use did not change. Risk points, thresholds and gateway rules did not change.
+
+## Cold start
+
+**NOT RUN.** After 17 minutes without traffic the first try ended before the page had loaded, so it measured nothing. A
+second try was stopped to finish the release in time. The page's waking message, its retry button and the "not live"
+mark are covered only by browser tests that delay or cut the connection. That is not a real cold start.
+
+## Security
+
+A security review and a code review of all changes found **no critical or high code problem**. All findings were fixed:
+
+| Severity | Finding | Fix |
+| --- | --- | --- |
+| Medium | Hidden characters could split a word, so an AI report could pass a check and show a false sentence | The text that is shown is the text that is checked |
+| Medium | One careful word ("could") switched the checks off for a whole sentence | Only the part of the sentence with that word counts as a guess |
+| Medium | Some wordings of a false break-in or opened lock passed | More wordings are refused |
+| Low | Links and contact details could appear in an AI report | Refused |
+| Low | Resets went around the limit for scans | Own, lower limit |
+| Low | A very long AI report could hold up the server for half a second | At most 12 sentences for each statement |
+| Low | A device that stopped answering was described from its earlier check | Said to be unknown |
+
+Known and accepted:
+
+- **Medium:** the counters for AI use are in memory, so a restart clears them. Set a spend limit at the provider.
+- **Medium:** checks of AI text look for known kinds of false statement. Other false sentences can pass. The AI cannot
+  act, so this can mislead a reader but not the defence.
+- **Low:** a person with many network addresses could fill the 100 labs.
+- **Low:** the lab key is kept in the browser's local storage.
+
+**Dependencies:** `pip-audit` on `requirements-dev.txt` and `npm audit` found no known vulnerabilities.
+
+**Secrets:** every object in the repository, deleted files included, was searched for Anthropic, Google, GitHub, Vercel, Render,
+AWS and Slack key formats, private keys, signed tokens, and values assigned to names like "secret" or "password". Also
+commit messages and file names. Only made-up test values were found, such as `secret-a`. `.env` files were never
+committed, only `frontend/.env.example`, which holds a local address.
+
+## Prompt injection
+
+Instructions were planted in a device's name and in login fields, and the AI was replaced by one that obeys them. It could
+not act, a report with a false claim was dropped, and the attacker stayed blocked. Planted text reaches the AI
+only as marked data. Visitors of the live site cannot type any free text. These tests are in `test_agent.py`,
+`test_facts.py` and `test_gemini.py`.
+
+## AI providers
+
+**No real AI report has been made. NOT RUN.** The live server had no key. Both providers were tested with their real libraries and made-up
+answers: tool calls, a good report, planted instructions, errors 401, 403, 429 and 500, a timeout, broken and cut-off
+answers, and too many tool calls. In each failure the fixed rules wrote the report, and the block stayed. On the live site,
+every report says that fixed rules wrote it.
+
+## Clean clone
+
+The repository was cloned to an empty folder and the README was followed: new Python environment, packages, tests, `npm ci`,
+build, both servers started, a lab created. Then all browser tests ran in that copy. It was the same computer, so Python, Node
+and Chrome were already installed.
+
+## Not tested
+
+- Real devices, a real router, and real home traffic
+- A real phone, and a screen reader. Phone size was tested in desktop Chrome
+- Browsers other than Chrome
+- 40 visitors from different network addresses

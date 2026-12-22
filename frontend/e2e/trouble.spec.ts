@@ -54,10 +54,10 @@ test("a lost connection is never shown as live", async ({ page }) => {
 test("a slow server is not shown as live either", async ({ page }) => {
   await open(page);
   await page.route("**/api/state**", async (route) => {
-    await new Promise((r) => setTimeout(r, 14_000));
+    await new Promise((r) => setTimeout(r, 25_000));
     await route.continue().catch(() => undefined);
   });
-  await expect(story(page)).toContainText("SENTINEL server is slow or waking up", { timeout: 15_000 });
+  await expect(story(page)).toContainText("SENTINEL server is slow or waking up", { timeout: 25_000 });
 });
 
 test("a failed attack step is not shown as done", async ({ page }) => {

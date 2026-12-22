@@ -1,0 +1,25 @@
+
+Running 20 tests using 2 workers
+
+  ✓   2 e2e/trouble.spec.ts:18:1 › no backend: an error with a retry that works (3.8s)
+  ✓   3 e2e/trouble.spec.ts:28:1 › a broken answer is an error, not a crash (2.7s)
+  ✓   1 e2e/trouble.spec.ts:7:1 › waking server: it says so, then starts (10.6s)
+  ✓   4 e2e/trouble.spec.ts:40:1 › a lost connection is never shown as live (6.0s)
+  ✓   6 e2e/trouble.spec.ts:63:1 › a failed attack step is not shown as done (3.6s)
+  ✓   7 e2e/trouble.spec.ts:72:1 › a failed undo does not claim the block ended (5.2s)
+  ✓   5 e2e/trouble.spec.ts:54:1 › a slow server is not shown as live either (12.8s)
+  ✓   8 e2e/trouble.spec.ts:82:1 › fast double clicks send one request (3.9s)
+  ✓   9 e2e/trouble.spec.ts:96:1 › the demo starts once, can be stopped, and continues where it stopped (25.7s)
+  ✓  10 e2e/trouble.spec.ts:113:1 › a step that fails stops the demo and can be tried again (25.4s)
+  ✓  12 e2e/trouble.spec.ts:137:1 › reset during a slow step does not let the old step into the new lab (9.3s)
+  ✓  11 e2e/trouble.spec.ts:125:1 › reset during the demo stops it and leaves nothing behind (16.9s)
+  ✓  14 e2e/trouble.spec.ts:168:1 › only a report the AI wrote is called AI-generated (5.5s)
+  ✓  15 e2e/trouble.spec.ts:185:1 › reset still works while another request is running (9.1s)
+  ✓  16 e2e/trouble.spec.ts:199:1 › after an undo the report describes the response still in force (6.6s)
+  ✓  13 e2e/trouble.spec.ts:152:1 › reset clears a pending approval and the demo starts clean after an attack (28.4s)
+  ✓  18 e2e/trouble.spec.ts:231:3 › the notice about an earlier lab goes away with an attack step (3.5s)
+  ✓  19 e2e/trouble.spec.ts:231:3 › the notice about an earlier lab goes away with the guided demo (3.7s)
+  ✓  20 e2e/trouble.spec.ts:231:3 › the notice about an earlier lab goes away with a reset (3.5s)
+  ✓  17 e2e/trouble.spec.ts:207:1 › the demo does not finish when the last request was not stopped (24.7s)
+
+  20 passed (1.9m)

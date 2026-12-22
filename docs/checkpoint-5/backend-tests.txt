@@ -1,0 +1,12 @@
+test_agent.py: 83 passed in 14.68s
+test_api.py: 28 passed in 2.10s
+test_dashboard.py: 7 passed in 1.08s
+test_defence.py: 55 passed in 8.64s
+test_device_check.py: 12 passed in 1.57s
+test_facts.py: 72 passed in 14.58s
+test_gemini.py: 22 passed in 9.14s
+test_network.py: 6 passed in 0.06s
+test_routing_truth.py: 9 passed in 12.07s
+test_scan.py: 32 passed in 0.40s
+test_trap.py: 38 passed in 7.68s
+test_venue.py: 3 passed in 4.64s
