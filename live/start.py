@@ -129,7 +129,7 @@ def run(options: argparse.Namespace, logs: Path, processes: list[subprocess.Pope
     for needed, hint in ((PYTHON, "backend/.venv"), (NEXT, "frontend/node_modules")):
         if not needed.exists():
             raise Problem(f"{hint} is missing in {ROOT}.")
-    address = check_address(options.address or own_address())
+    address = None if options.guided else check_address(options.address or own_address())
     for port in (8000, 3000):
         check_free(port)
     env = {k: v for k, v in os.environ.items() if k != "NEXT_PUBLIC_API_URL"}
@@ -145,22 +145,35 @@ def run(options: argparse.Namespace, logs: Path, processes: list[subprocess.Pope
         processes.append(process)
         return process, path
 
-    print("Starting SENTINEL.", flush=True)
-    server = launch("server", [PYTHON, "-m", "sentinel.live", "--address", address], BACKEND)
+    if options.guided:
+        print("Starting SENTINEL (guided demo).", flush=True)
+        server_command = [PYTHON, "-m", "sentinel.guided"]
+    else:
+        print("Starting SENTINEL.", flush=True)
+        server_command = [PYTHON, "-m", "sentinel.live", "--address", address]
+    server = launch("server", server_command, BACKEND)
     page = launch("dashboard", ["node", NEXT, "start", "-H", "127.0.0.1", "-p", "3000"], FRONTEND)
     wait_for(f"{API}/api/health", *server, "The SENTINEL server")
     wait_for(f"{DASHBOARD}/terms", *page, "The dashboard")
-    url = json.loads(fetch(f"{API}/api/session", "POST"))["state"]["live"]["address"]
 
     line = "=" * 76
-    print(
-        f"\n{line}\n\n  OPEN THIS ON THE OTHER LAPTOP:\n\n{big(url.removeprefix('http://'))}\n\n"
-        f"  Type it like this:   {url}\n\n{line}\n\n"
-        f"  Dashboard, on this Mac only:   {DASHBOARD}\n"
-        "  Both laptops must be on the same phone hotspot.\n"
-        "  Keep this window open. Press Ctrl+C here to stop everything.\n",
-        flush=True,
-    )
+    if options.guided:
+        print(
+            f"\n{line}\n\n  SENTINEL guided demo: an in-browser simulation, no second laptop.\n\n"
+            f"  Open it on this Mac:   {DASHBOARD}\n\n{line}\n\n"
+            "  Keep this window open. Press Ctrl+C here to stop everything.\n",
+            flush=True,
+        )
+    else:
+        url = json.loads(fetch(f"{API}/api/session", "POST"))["state"]["live"]["address"]
+        print(
+            f"\n{line}\n\n  OPEN THIS ON THE OTHER LAPTOP:\n\n{big(url.removeprefix('http://'))}\n\n"
+            f"  Type it like this:   {url}\n\n{line}\n\n"
+            f"  Dashboard, on this Mac only:   {DASHBOARD}\n"
+            "  Both laptops must be on the same phone hotspot.\n"
+            "  Keep this window open. Press Ctrl+C here to stop everything.\n",
+            flush=True,
+        )
     if not options.no_browser:
         webbrowser.open(DASHBOARD)
     while True:
@@ -168,7 +181,7 @@ def run(options: argparse.Namespace, logs: Path, processes: list[subprocess.Pope
         for name, (process, log) in (("SENTINEL server", server), ("dashboard", page)):
             if process.poll() is not None:
                 raise Problem(f"The {name} stopped by itself:\n{log.read_text()[-2000:]}")
-        if options.address is None:
+        if not options.guided and options.address is None:
             try:
                 now = own_address()
             except Problem:
@@ -183,6 +196,11 @@ def run(options: argparse.Namespace, logs: Path, processes: list[subprocess.Pope
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--address", help="this Mac's address, if the wrong one is found")
+    parser.add_argument(
+        "--guided",
+        action="store_true",
+        help="run the in-browser simulation (guided demo) instead of live mode",
+    )
     parser.add_argument("--no-browser", action="store_true", help="do not open the dashboard")
     options = parser.parse_args()
 

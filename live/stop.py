@@ -43,7 +43,7 @@ def _name(command: str) -> str | None:
     interpreter = command.split(" ", 1)[0].lower()
     if "python" in interpreter and "live/start.py" in command:
         return "launcher"
-    if "python" in interpreter and "sentinel.live" in command:
+    if "python" in interpreter and ("sentinel.live" in command or "sentinel.guided" in command):
         return "SENTINEL server"
     if "node" in interpreter and "next" in command and "start" in command and "3000" in command:
         return "dashboard"
