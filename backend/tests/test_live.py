@@ -224,3 +224,150 @@ def test_two_browser_windows_see_the_same_home(live):
 def test_it_never_listens_on_a_public_or_wildcard_address(wrong):
     with pytest.raises(ValueError):
         private_address(wrong)
+
+
+# --- Stage 2: a real attacker on another computer, step by step -----------------
+
+import base64
+import json as jsonlib
+
+
+def http(live, port, path, method="GET", login=None, key=None):
+    """One real HTTP request over a socket, like the attacker program sends."""
+    headers = [b"Host: x", b"Accept: application/json"]
+    if login:
+        raw = base64.b64encode(f"{login[0]}:{login[1]}".encode()).decode()
+        headers.append(f"Authorization: Basic {raw}".encode())
+    if key:
+        headers.append(f"X-Key: {key}".encode())
+    request = f"{method} {path} HTTP/1.1\r\n".encode() + b"\r\n".join(headers) + b"\r\n\r\n"
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
+        s.sendall(request)
+        answer = read_all(s)
+    if not answer:
+        return None  # blocked or nothing there: not one byte
+    head, _, body = answer.partition(b"\r\n\r\n")
+    status = int(head.split(b" ", 2)[1])
+    try:
+        parsed = jsonlib.loads(body)
+    except ValueError:
+        parsed = {}
+    return status, parsed
+
+
+class Laptop:
+    """Plays the attacker program over real sockets from one address into one server."""
+
+    def __init__(self, live, sender="172.20.10.4"):
+        self.live = live
+        self.sender = sender
+        self.devices = []  # (port, type), both cameras kept, as the real program does
+        self.key = None
+
+    def _send(self, port, path, method="GET", login=None, key=None):
+        if self.sender == "127.0.0.1":
+            return http(self.live, port, path, method, login, key)
+        reply = self.live.app.state.live.answer(self.sender, port, _request(method, path, login, key))
+        return None if reply is None else (reply.status, dict(reply.body))
+
+    def search(self):
+        found = []
+        for port in range(self.live.base + 2, self.live.base + 64):
+            answer = self._send(port, "/info")
+            if answer and answer[0] == 200:
+                found.append((port, answer[1].get("type")))
+        self.devices = found or self.devices
+
+    def passwords(self):
+        self.logged_in = []
+        for port, _ in self.devices:
+            answer = self._send(port, "/login", "POST", login=("admin", "admin"))
+            if answer and answer[0] == 200:
+                self.logged_in.append(port)
+
+    def files(self):
+        for port in getattr(self, "logged_in", []):
+            listing = self._send(port, "/files", login=("admin", "admin"))
+            for name in (listing[1].get("files", []) if listing and listing[0] == 200 else []):
+                opened = self._send(port, f"/files/{name}", login=("admin", "admin"))
+                text = opened[1].get("text", "") if opened and opened[0] == 200 else ""
+                for line in str(text).splitlines():
+                    if line.startswith("lock_token = "):
+                        self.key = line.split(" = ", 1)[1]
+
+    def use_key(self):
+        for port, kind in self.devices:
+            if kind == "lock":
+                self._send(port, "/unlock", "POST", key=self.key)
+
+    @property
+    def ports(self):
+        return {kind: port for port, kind in self.devices}
+
+    def score(self):
+        incidents = self.live.state()["incidents"]
+        return max((i["score"] for i in incidents), default=0)
+
+
+def _request(method, path, login, key):
+    from sentinel.network import Request
+    user, pwd = (login or (None, None))
+    return Request(method, path, user, pwd, key)
+
+
+def test_the_real_attack_reaches_the_simulation_scores_then_blocks(live):
+    laptop = Laptop(live, sender="127.0.0.1")
+    laptop.search()
+    assert laptop.score() == 15
+    laptop.passwords()
+    assert laptop.score() == 65
+    laptop.files()
+    assert laptop.score() == 65
+    assert laptop.key and laptop.key.startswith("lk_")
+    laptop.use_key()
+    assert laptop.score() == 80
+
+    actions = live.state()["actions"]
+    block = next(a for a in actions if a["kind"] == "block")
+    assert block["status"] == "active" and not block["household"]
+
+
+def test_a_blocked_computer_gets_no_byte_on_any_port(live):
+    laptop = Laptop(live, sender="127.0.0.1")
+    for step in (laptop.search, laptop.passwords, laptop.files, laptop.use_key):
+        step()
+    assert laptop.score() == 80
+    # Every one of the 62 ports now answers with nothing at all.
+    for port in range(live.base + 2, live.base + 64):
+        assert http(live, port, "/info") is None
+
+
+def test_undo_lets_the_computer_through_again(live):
+    laptop = Laptop(live, sender="127.0.0.1")
+    for step in (laptop.search, laptop.passwords, laptop.files, laptop.use_key):
+        step()
+    block = next(a for a in live.state()["actions"] if a["kind"] == "block")
+    live.api.post(f"/api/actions/{block['id']}/undo", headers=laptop_headers(live))
+    assert http(live, laptop.live.base + camera_octet(live), "/info")[0] == 200
+
+
+def test_a_second_computer_keeps_working_while_the_first_is_blocked(make_live):
+    live = make_live()
+    first = Laptop(live, sender="172.20.10.4")
+    for step in (first.search, first.passwords, first.files, first.use_key):
+        step()
+    assert first.score() == 80
+    # A different real address lands in the second place and is untouched.
+    second = Laptop(live, sender="172.20.10.5")
+    second.search()
+    camera = second.ports["camera"]
+    assert second._send(camera, "/info")[0] == 200
+    assert first._send(first.ports["camera"], "/info") is None
+
+
+def camera_octet(live):
+    return int(live.lab.home.ip("camera").rpartition(".")[2])
+
+
+def laptop_headers(live):
+    return {"Authorization": f"Bearer {live.app.state.live.session()[0]}"}

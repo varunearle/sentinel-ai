@@ -14,6 +14,7 @@ never be inside the engine at once and a slow one never holds it up.
 
 import argparse
 import asyncio
+import base64
 import html
 import ipaddress
 import json
@@ -41,6 +42,7 @@ FIRST, LAST = 2, 63  # ports 8002 to 8063
 MAX_HEAD_BYTES = 8192
 MAX_BODY_BYTES = 2048
 MAX_PATH, MAX_METHOD = 200, 10
+MAX_CREDENTIAL = 100  # a login field or a key, longer than any real one here
 MAX_OPEN_CONNECTIONS = 200
 REFUSED_KEPT = 10
 
@@ -193,7 +195,35 @@ async def _read_request(
     if not path.startswith("/") or len(path) > MAX_PATH or len(method) > MAX_METHOD:
         return None
     accept = next((v for k, v in head.headers if k == b"accept"), b"")
-    return Request(method, path), b"text/html" in accept
+    username, password, token = _credentials(head.headers)
+    return Request(method, path, username, password, token), b"text/html" in accept
+
+
+def _header(headers: list[tuple[bytes, bytes]], name: bytes) -> bytes:
+    return next((v for k, v in headers if k.lower() == name), b"")
+
+
+def _credentials(
+    headers: list[tuple[bytes, bytes]],
+) -> tuple[str | None, str | None, str | None]:
+    """A login from Basic auth and a key from the X-Key header. Nothing else is read.
+
+    The sender states its own login and key, exactly as a device on a real network
+    would. The gateway still stamps who sent it, so this cannot change that.
+    """
+    username = password = token = None
+    auth = _header(headers, b"authorization")
+    if auth[:6].lower() == b"basic ":
+        try:
+            raw = base64.b64decode(auth[6:], validate=True).decode("utf-8")
+            username, _, password = raw.partition(":")
+            username, password = username[:MAX_CREDENTIAL], password[:MAX_CREDENTIAL]
+        except (ValueError, UnicodeDecodeError):
+            pass
+    if key := _header(headers, b"x-key"):
+        with suppress(UnicodeDecodeError):
+            token = key.decode("ascii")[:MAX_CREDENTIAL]
+    return username, password, token
 
 
 def _to_bytes(
