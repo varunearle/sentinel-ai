@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type GatewayEvent, type HomeDevice } from "@/lib/api";
-import { addressName, answeredBy, gatewayDecision, howItEnded, sentBy, whatHappened } from "@/lib/describe";
+import { addressName, answeredBy, gatewayDecision, howItEnded, isReal, sentBy, whatHappened } from "@/lib/describe";
 
 type Props = {
   seq: number | null;
@@ -40,6 +40,7 @@ export function EventDialog({ seq, home, readEvent, onClose }: Props) {
     };
   }, [seq, readEvent]);
 
+  const real = event && home.find((d) => d.ip === event.src_ip)?.real_ip;
   const answerer = event && answeredBy(event);
   return (
     <dialog ref={dialog} onClose={onClose} aria-labelledby="event-title">
@@ -51,6 +52,12 @@ export function EventDialog({ seq, home, readEvent, onClose }: Props) {
           <dd>{new Date(event.ts).toLocaleString()}</dd>
           <dt>From</dt>
           <dd>{addressName(event.src_ip, home)}</dd>
+          {real && (
+            <>
+              <dt>Real address</dt>
+              <dd>{real}</dd>
+            </>
+          )}
           <dt>Asked for</dt>
           <dd>{addressName(event.dst_ip, home)}</dd>
           <dt>Request</dt>
@@ -64,7 +71,7 @@ export function EventDialog({ seq, home, readEvent, onClose }: Props) {
           <dt>Sent by</dt>
           <dd>{sentBy(event)}</dd>
           <dt>Source type</dt>
-          <dd>{event.source_type === "controlled_simulation" ? "Controlled simulation" : event.source_type}</dd>
+          <dd>{isReal(event) ? "Real network request" : event.source_type === "controlled_simulation" ? "Controlled simulation" : event.source_type}</dd>
         </dl>
       )}
       <button type="button" onClick={() => dialog.current?.close()}>

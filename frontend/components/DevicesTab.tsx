@@ -46,7 +46,7 @@ export function DevicesTab({ lab, busy, onScan, onConnect, onEvent }: Props) {
         What is really connected. The check above cannot see this list, so unplug something and check again to test it.
       </p>
       <ul className="plugs">
-        {lab.home.map((device) => (
+        {lab.home.filter((d) => !lab.live || d.real_ip === null && !d.label.startsWith("Unknown")).map((device) => (
           <li key={device.key}>
             <span>
               {labelOf(device)} <span className="muted">{device.connected ? "connected" : "not connected"}</span>

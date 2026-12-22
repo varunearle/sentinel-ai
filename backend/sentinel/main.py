@@ -15,11 +15,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .config import Settings, settings_from_env
 from .defence import Conflict, NotFound
 from .desk import Desk
+from .home import LIVE_PLACES
 from .limits import RateLimiter
+from .live import LiveEntrance
 from .llm import Investigator, build_investigator
 from .network import SOURCE_TYPE
 from .sessions import Lab, LabManager, LabsFull
@@ -70,8 +73,13 @@ def create_app(
         desk = Desk(config, ai, unavailable, time.time)
         app.state.labs = LabManager(config, store, desk=desk)
         app.state.limiter = RateLimiter(asyncio.get_running_loop().time)
+        if config.live_address:
+            app.state.live = LiveEntrance(app.state.labs, config, app.state.limiter)
+            await app.state.live.start()
         traffic = asyncio.create_task(_run_traffic(app, config))
         yield
+        if app.state.live:
+            await app.state.live.close()
         traffic.cancel()
         await asyncio.gather(traffic, return_exceptions=True)
         await desk.close()
@@ -81,6 +89,7 @@ def create_app(
         title="SENTINEL AI", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
     )
     app.state.config = config
+    app.state.live = None
     _add_error_handlers(app)
     _add_middleware(app, config)
     _add_routes(app, config)
@@ -144,7 +153,15 @@ After = Annotated[int, Query(ge=0, le=10_000_000)]
 def _add_routes(app: FastAPI, config: Settings) -> None:
     def _answer(lab: Lab, after: int) -> Response:
         """The lab's state, written out directly. It is plain data made by this server."""
-        return JSONResponse(app.state.labs.state(lab, after))
+        return JSONResponse(_state(lab, after))
+
+    def _state(lab: Lab, after: int) -> dict[str, Any]:
+        state = app.state.labs.state(lab, after)
+        return app.state.live.add_to(state, lab) if app.state.live else state
+
+    def only_simulated() -> None:
+        if app.state.live:
+            raise problem(409, "live_mode", "In live mode only real computers send requests.")
 
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
@@ -155,11 +172,15 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         client = client_address(request)
         if not app.state.limiter.allow(f"new:{client}", config.new_labs_per_minute):
             raise problem(429, "too_many_requests", "Too many new labs. Wait a minute.")
+        if app.state.live:
+            # One home on this computer, whichever browser window shows it.
+            token, lab = app.state.live.session()
+            return {"token": token, "state": _state(lab, 0)}
         try:
             token, lab = app.state.labs.create(client)
         except LabsFull:
             raise problem(503, "labs_full", "All labs are in use. Try again shortly.") from None
-        return {"token": token, "state": app.state.labs.state(lab, 0)}
+        return {"token": token, "state": _state(lab, 0)}
 
     @app.delete("/api/session", status_code=204)
     async def end_session(request: Request, _lab: CurrentLab) -> None:
@@ -209,6 +230,7 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
     async def attack(
         request: Request, lab: CurrentLab, step: Step, after: After = 0
     ) -> Response:
+        only_simulated()
         limit_actions(request, lab)
         app.state.labs.attack(lab, step.value)
         return _answer(lab, after)
@@ -217,6 +239,7 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
     async def scenario(
         request: Request, lab: CurrentLab, name: Scenario, after: After = 0
     ) -> Response:
+        only_simulated()
         limit_actions(request, lab)
         app.state.labs.run_scenario(lab, name.value)
         return _answer(lab, after)
@@ -269,6 +292,8 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
     ) -> Response:
         if key not in lab.home.hosts:
             raise problem(404, "not_found", "There is no such device in this home.")
+        if key in LIVE_PLACES:
+            only_simulated()
         app.state.labs.set_connected(lab, key, body.connected)
         return _answer(lab, after)
 
@@ -284,6 +309,10 @@ def _add_middleware(app: FastAPI, config: Settings) -> None:
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
+
+    if config.live_address:
+        # The dashboard belongs to this computer alone, whatever name a web page uses for it.
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 
     # Added last, so it wraps everything and errors carry CORS headers too.
     app.add_middleware(

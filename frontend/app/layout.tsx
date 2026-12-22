@@ -28,7 +28,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <Link href="/">Dashboard</Link>
             <Link href="/results">Results</Link>
           </nav>
-          <span className="simulated">Controlled simulation. No real devices.</span>
+          <span className="simulated sim-text">Controlled simulation. No real devices.</span>
+          <span className="simulated live-text">Live: real network traffic. Lock and bulb are software devices.</span>
         </header>
         <main id="main">{children}</main>
         <footer>

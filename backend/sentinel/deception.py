@@ -80,6 +80,8 @@ def decoy_camera_handler(tokens: Honeytokens) -> Callable[[Request], Response]:
     }
 
     def handle(request: Request) -> Response:
+        if request.method == "GET" and request.path == "/":
+            return Response(200, {"type": "camera", "model": "LabCam C1"}, server)
         if request.method == "GET" and request.path == "/info":
             info = {"type": "camera", "model": "LabCam C1", "firmware": "1.2.0"}
             return Response(200, info, server)

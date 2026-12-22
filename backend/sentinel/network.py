@@ -20,6 +20,7 @@ GATEWAY_IP = f"{SUBNET_PREFIX}1"
 HOST_OCTETS = range(2, 63)
 
 SOURCE_TYPE = "controlled_simulation"
+LIVE_SOURCE_TYPE = "live_lan"  # a request that came in over a real network
 
 
 @dataclass(frozen=True)
@@ -261,6 +262,7 @@ class Gateway:
             token_sha256=fingerprint(request.token) if request and request.token else None,
             decision="divert" if diverted_to else str(decision),
             diverted_to=diverted_to,
+            source_type=link.source_type,
         )
         self._pending.append(event)
         self.arrival = (seq, arrived_ns)
@@ -303,6 +305,7 @@ class Link:
     _gateway: Gateway
     ip: str
     origin: str
+    source_type: str = SOURCE_TYPE
 
     def ping(self, ip: str) -> Reply:
         return self._gateway._carry(self, ip, "ping")

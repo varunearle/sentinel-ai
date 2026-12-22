@@ -5,6 +5,7 @@ import { ApiError, api, type AttackStep, type AuditEntry, type Decision, type Sc
 
 const TOKEN_KEY = "sentinel-lab";
 const POLL_MS = 2000;
+const LIVE_POLL_MS = 1000;
 const RETRY_MS = [4000, 8000, 15_000];
 const EVENTS_KEPT = 1000;
 const BOARD_ITEMS_KEPT = 200;
@@ -133,6 +134,7 @@ export function useLab() {
         try {
           await run(api.state);
           failures = 0;
+          if (current.current?.live) wait = LIVE_POLL_MS;
         } catch (error) {
           if (stopped) return;
           if (error instanceof LabReplaced) setNotice(error.message);

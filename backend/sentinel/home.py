@@ -9,7 +9,7 @@ import logging
 import random
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from .boards import LockKeys
@@ -40,7 +40,11 @@ def device_handler(
     def allowed(request: Request) -> bool:
         return login is None or (request.username, request.password) == login
 
+    front = {k: info[k] for k in ("type", "model") if k in info}
+
     def handle(request: Request) -> Response:
+        if request.method == "GET" and request.path == "/":
+            return Response(200, front, server)
         if request.method == "GET" and request.path == "/info":
             return Response(200, info, server)
         if request.method == "POST" and request.path == "/login" and login:
@@ -134,6 +138,8 @@ def build_hosts(
 
 # Hardware addresses the owner has registered. Anything else is unknown.
 STARTS_DISCONNECTED = ("guest_phone", "attacker")
+# In live mode, the places on the map for real computers, in the order they appear.
+LIVE_PLACES = ("attacker", "guest_phone")
 REGISTERED_MACS = frozenset(h.mac for h in build_hosts() if h.key not in STARTS_DISCONNECTED)
 DECOY_MACS = frozenset(h.mac for h in build_hosts() if h.key == "decoy_camera")
 
@@ -168,11 +174,17 @@ NORMAL_ROUTINES = (
 
 
 class Home:
-    def __init__(self, rng: random.Random) -> None:
+    def __init__(self, rng: random.Random, *, live: bool = False) -> None:
         self.gateway = Gateway(rng)
         self.honeytokens = Honeytokens()
         self.lock_keys = LockKeys()
         self.hosts = {h.key: h for h in build_hosts(self.honeytokens, self.lock_keys)}
+        if live:
+            # Nothing is known about a real computer until it does something.
+            for number, key in enumerate(LIVE_PLACES, 1):
+                self.hosts[key] = replace(
+                    self.hosts[key], label=f"Unknown device {number}", hostname=""
+                )
         self._links: dict[str, Link] = {}
         self._online: set[str] = set()
         self._next_routine = 0
@@ -195,6 +207,11 @@ class Home:
 
     def is_connected(self, key: str) -> bool:
         return key in self._online
+
+    def service_at(self, ip: str) -> Service | None:
+        """What the device on this address offers. Each device here offers one service at most."""
+        host = next((h for key, h in self.hosts.items() if self.ip(key) == ip), None)
+        return host.services[0] if host and host.services else None
 
     def set_connected(self, key: str, connected: bool) -> None:
         host = self.hosts[key]

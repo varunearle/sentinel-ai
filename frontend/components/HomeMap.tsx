@@ -54,7 +54,8 @@ function Device({ id, lab, layout }: { id: string; lab: LabState; layout: Layout
   // Long names take two lines on a phone.
   const split = narrow && name.length > 13 ? name.lastIndexOf(" ") : -1;
   const lines = split > 0 ? [name.slice(0, split), name.slice(split + 1)] : [name];
-  const second = narrow ? note || device?.ip : [note, device?.ip].filter(Boolean).join(", ");
+  const ip = device?.real_ip ?? device?.ip;
+  const second = narrow ? note || ip : [note, ip].filter(Boolean).join(", ");
   const x = narrow ? 8 : 46;
   return (
     <g transform={`translate(${box.x} ${box.y})`} className={`node ${mark} ${id === "decoy_camera" ? "decoy" : ""}`}>

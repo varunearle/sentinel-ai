@@ -14,6 +14,9 @@ const PLAIN_LABEL: Record<string, string> = {
 
 export const labelOf = (device: HomeDevice) => PLAIN_LABEL[device.key] ?? device.label;
 
+/** A real computer on the network, not one of the simulated devices. */
+export const isReal = (event: GatewayEvent) => event.source_type === "live_lan";
+
 /** Who an address belongs to, in words. Unknown addresses keep their number. */
 export function nameOf(ip: string, home: HomeDevice[]): string {
   if (ip === GATEWAY_IP) return "SENTINEL gateway";
@@ -38,10 +41,13 @@ export const answeredBy = (event: GatewayEvent): string | null =>
 export function sentBy(event: GatewayEvent): string {
   if (event.origin === "scanner") return "SENTINEL scan";
   if (event.origin === "verifier") return "SENTINEL test request, sent with this address to check a response";
+  if (isReal(event)) return "A real computer on the network";
   return "A device in the home";
 }
 
 export function whatHappened(event: GatewayEvent): string {
+  // The port inside the home is not the one the computer really used, and nothing was encrypted.
+  if (isReal(event)) return `${event.method} ${event.path}`;
   const security = event.tls ? "encrypted" : "plain";
   if (event.protocol === "ping") return "Ping";
   if (event.protocol === "connect") return `Connect to port ${event.port}, ${security}`;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { isRunning } from "@/lib/demo";
 import { tellStory } from "@/lib/story";
 import { useDemo } from "@/lib/useDemo";
@@ -20,6 +20,7 @@ import { GatewayLog } from "./GatewayLog";
 import { HardwareTab } from "./HardwareTab";
 import { HomeMap } from "./HomeMap";
 import { InvestigationTab, ScoreTab } from "./IncidentTabs";
+import { LivePanel } from "./LivePanel";
 import { LockCard } from "./LockCard";
 import { ScorePanel } from "./ScorePanel";
 import { Tabs } from "./Tabs";
@@ -69,6 +70,18 @@ export function Lab() {
   const lockShown = boardsOn && lab !== null && (wide || demo.phase !== "idle" || doorRequests(lab).any);
   const view = useBoards(lab, !boardsOn ? [] : hardwareShown ? ALL_BOARDS : lockShown ? ["lock"] : []);
   const [since] = useState(() => Date.now());
+  // The header is outside this component, so it reads the mode from the page itself.
+  const isLive = lab?.live !== undefined;
+  useEffect(() => {
+    if (!isLive) return;
+    document.documentElement.dataset.mode = "live";
+    return () => {
+      delete document.documentElement.dataset.mode;
+    };
+  }, [isLive]);
+  // The 3D home still tells the simulated story, so live mode starts with the 2D map.
+  const [mapChosen, setMapChosen] = useState(false);
+  const mapView = isLive && !mapChosen ? "2d" : homeView.view;
 
   if (!lab || answeredAt === null) return <Waiting since={since} now={now} problem={problem} onRetry={retry} />;
 
@@ -79,7 +92,7 @@ export function Lab() {
 
   return (
     <>
-      <div className={`dash ${lockShown ? "with-lock" : ""} ${homeView.view === "3d" ? "show-3d" : ""}`}>
+      <div className={`dash ${lockShown ? "with-lock" : ""} ${mapView === "3d" ? "show-3d" : ""}`}>
         <div className={`story ${live ? story.tone : "old"}`}>
           <p className="say" aria-live="polite">
             <span>{story.happened}</span> <span>{story.did}</span>
@@ -87,7 +100,9 @@ export function Lab() {
           <p className="detected">{story.detected}</p>
           <div className="link-state" role="status">
             {/* The page's own banner is not part of the full screen view. */}
-            <span className="only-full">Controlled simulation. No real devices.</span>
+            <span className="only-full">
+              {isLive ? "Live: real network traffic. Lock and bulb are software devices." : "Controlled simulation. No real devices."}
+            </span>
             {live ? (
               <span className="on">Connected, live</span>
             ) : (
@@ -116,13 +131,19 @@ export function Lab() {
           live={live}
           tight={false}
           demo={demo}
-          view={homeView.view}
+          view={mapView}
           failed3d={homeView.failed}
-          onView={homeView.choose}
+          onView={(next) => {
+            setMapChosen(true);
+            homeView.choose(next);
+          }}
           onFail3d={homeView.fail}
         />
         <div className="side">
           {lockShown && <LockCard lab={lab} view={view} />}
+          {lab.live ? (
+            <LivePanel lab={lab} live={lab.live} busy={busy} blocked={problem !== null} onReset={resetAll} />
+          ) : (
           <AttackPanel
             lab={lab}
             demo={demo}
@@ -135,6 +156,7 @@ export function Lab() {
             onStop={stop}
             onReset={resetAll}
           />
+          )}
         </div>
         <ScorePanel lab={lab} />
         <Decisions lab={lab} demo={demo} clock={clock} busy={busy} blocked={problem !== null} now={now} onDecide={tools.decide} />
@@ -204,8 +226,14 @@ export function Lab() {
         ]}
       />
       <p className="muted lab-end">
-        This lab is yours alone. It ends at{" "}
-        {new Date(lab.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} if left idle.
+        {isLive ? (
+          "This dashboard opens on this Mac only. Records are deleted when SENTINEL stops."
+        ) : (
+          <>
+            This lab is yours alone. It ends at{" "}
+            {new Date(lab.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} if left idle.
+          </>
+        )}
       </p>
       <EventDialog seq={openEvent} home={home} readEvent={readEvent} onClose={() => setOpenEvent(null)} />
     </>

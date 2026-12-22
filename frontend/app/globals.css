@@ -467,3 +467,14 @@ dialog.words dt { color: var(--ink); font-weight: 700; }
 .results tbody th { vertical-align: top; color: var(--ink); font-size: 16px; }
 .asked { display: block; }
 .transcript .owner-note { margin: 4px 0 0; color: #f3d38a; font-size: 14px; }
+
+/* Live mode: real computers send the traffic. */
+.live-text { display: none; }
+:root[data-mode="live"] .live-text { display: inline; }
+:root[data-mode="live"] .sim-text { display: none; }
+.live-panel p { margin: 4px 0; }
+.live-address { font: 700 22px/1.25 var(--mono); overflow-wrap: anywhere; }
+.live-senders { list-style: none; margin: 10px 0; padding: 0; }
+.live-senders li { padding: 6px 0; border-top: 1px solid var(--line); }
+.live-senders strong { display: block; }
+.live-senders b { font: 700 18px/1.3 var(--mono); }

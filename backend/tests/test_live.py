@@ -1,0 +1,226 @@
+"""Real sockets into the gateway. Everything here stays on this computer."""
+
+import socket
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from sentinel.live import live_settings, private_address
+from sentinel.main import create_app
+from sentinel.network import Request
+
+GET = b"GET / HTTP/1.1\r\nHost: x\r\n%s\r\n"
+
+
+def free_base() -> int:
+    """62 neighbouring free ports, away from the ones the product uses."""
+    for base in range(21000, 60000, 100):
+        try:
+            for port in range(base + 2, base + 64):
+                with socket.socket() as s:
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    s.bind(("127.0.0.1", port))
+            return base
+        except OSError:
+            continue
+    raise RuntimeError("no free ports")
+
+
+class Live:
+    def __init__(self, tmp_path, **changes) -> None:
+        self.base = free_base()
+        self.app = create_app(
+            live_settings(
+                "127.0.0.1", str(tmp_path / "live.db"),
+                **{"live_port_base": self.base, "live_seconds_per_request": 0.6, **changes},
+            )
+        )
+        self.api = TestClient(self.app, base_url="http://localhost")
+
+    def open(self):
+        self.api.__enter__()
+        self.token = self.api.post("/api/session").json()["token"]
+        self.headers = {"Authorization": f"Bearer {self.token}"}
+        return self
+
+    @property
+    def lab(self):
+        return self.app.state.live.session()[1]
+
+    def port(self, key: str) -> int:
+        return self.base + int(self.lab.home.ip(key).rpartition(".")[2])
+
+    def send(self, key: str, data: bytes = GET % b"") -> bytes:
+        with socket.create_connection(("127.0.0.1", self.port(key)), timeout=5) as s:
+            s.sendall(data)
+            return read_all(s)
+
+    def state(self):
+        return self.api.get("/api/state", headers=self.headers).json()
+
+    def real_events(self):
+        return [e for e in self.state()["events"] if e["source_type"] == "live_lan"]
+
+
+def read_all(s: socket.socket) -> bytes:
+    got = b""
+    try:
+        while part := s.recv(4096):
+            got += part
+    except ConnectionResetError:
+        pass
+    return got
+
+
+@pytest.fixture
+def make_live(tmp_path):
+    made = []
+
+    def make(**changes):
+        made.append(Live(tmp_path, **changes).open())
+        return made[-1]
+
+    yield make
+    for live in made:
+        live.api.__exit__(None, None, None)
+
+
+@pytest.fixture
+def live(make_live):
+    return make_live()
+
+
+def test_a_real_request_is_answered_and_recorded_with_its_real_address(live):
+    answer = live.send("camera", GET % b"Accept: text/html\r\n")
+    assert answer.startswith(b"HTTP/1.1 200")
+    assert b"LabCam C1" in answer
+    [event] = live.real_events()
+    state = live.state()
+    sender = next(d for d in state["home"] if d["ip"] == event["src_ip"])
+    assert (sender["label"], sender["real_ip"]) == ("Unknown device 1", "127.0.0.1")
+    assert (event["dst_ip"], event["path"]) == (live.lab.home.ip("camera"), "/")
+    assert state["live"]["address"] == f"http://127.0.0.1:{live.port('camera')}"
+
+
+def test_a_header_cannot_change_who_sent_it(live):
+    live.send("camera", GET % b"X-Forwarded-For: 10.9.9.9\r\nX-Real-IP: 10.9.9.9\r\nForwarded: for=10.9.9.9\r\n")
+    assert [d["real_ip"] for d in live.state()["home"] if d["real_ip"]] == ["127.0.0.1"]
+    assert "10.9.9.9" not in str(live.state())
+
+
+def test_the_real_and_the_decoy_camera_give_the_same_page(live):
+    ask = GET % b"Accept: text/html\r\n"
+    assert live.send("camera", ask) == live.send("decoy_camera", ask)
+
+
+def test_nobody_answers_on_an_address_without_a_device(live):
+    taken = {live.port(key) for key in live.lab.home.hosts}
+    port = next(p for p in range(live.base + 2, live.base + 64) if p not in taken)
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
+        s.sendall(GET % b"")
+        assert read_all(s) == b""
+    assert live.real_events()[-1]["outcome"] == "timeout"
+
+
+def test_every_planned_port_listens(live):
+    for port in range(live.base + 2, live.base + 64):
+        socket.create_connection(("127.0.0.1", port), timeout=2).close()
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        b"\x16\x03\x01\x02\x00\x01\x00\x01\xfc\x03\x03",  # a browser trying https
+        b"nonsense\r\n\r\n",
+        b"GET http://elsewhere/ HTTP/1.1\r\nHost: x\r\n\r\n",
+        b"GET /" + b"a" * 500 + b" HTTP/1.1\r\nHost: x\r\n\r\n",
+        b"GET / HTTP/1.1\r\nHost: x\r\nX: " + b"a" * 20_000 + b"\r\n\r\n",
+        b"POST /login HTTP/1.1\r\nHost: x\r\nContent-Length: 5000\r\n\r\n" + b"a" * 5000,
+        b"GET / HTTP/1.1\r\nHo",  # half sent, then silence
+        b"POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 50\r\n\r\nhalf",
+        b"",
+    ],
+)
+def test_a_bad_request_gets_nothing_and_harms_nothing(live, bad):
+    started = time.monotonic()
+    assert not live.send("camera", bad).startswith(b"HTTP/1.1 200")
+    assert time.monotonic() - started < 3
+    assert live.real_events() == []
+    assert live.send("camera").startswith(b"HTTP/1.1 200")
+
+
+def test_a_slow_sender_does_not_hold_up_anyone(make_live):
+    live = make_live(live_seconds_per_request=5)
+    with socket.create_connection(("127.0.0.1", live.port("camera")), timeout=5) as slow:
+        slow.sendall(b"GET / HT")
+        started = time.monotonic()
+        assert live.send("camera").startswith(b"HTTP/1.1 200")
+        assert live.state()
+        assert time.monotonic() - started < 1
+
+
+def test_one_sender_cannot_hold_many_connections(make_live):
+    live = make_live(live_seconds_per_request=5, live_connections_per_sender=3)
+    held = [socket.create_connection(("127.0.0.1", live.port("camera")), timeout=5) for _ in range(3)]
+    time.sleep(0.2)
+    assert live.send("camera") == b""
+    for s in held:
+        s.close()
+    time.sleep(0.2)
+    assert live.send("camera").startswith(b"HTTP/1.1 200")
+
+
+def test_too_many_requests_get_no_answer(make_live):
+    live = make_live(live_requests_per_minute_per_sender=2)
+    answers = [live.send("camera") for _ in range(3)]
+    assert [bool(a) for a in answers] == [True, True, False]
+
+
+def ask(live, sender, key="camera"):
+    return live.app.state.live.answer(sender, live.port(key), Request("GET", "/"))
+
+
+def test_each_computer_keeps_its_place_and_a_third_gets_no_answer(live):
+    for sender in ("172.20.10.4", "172.20.10.5", "172.20.10.4"):
+        assert ask(live, sender).status == 200
+    assert ask(live, "172.20.10.6") is None
+    state = live.state()
+    places = {d["real_ip"]: d["label"] for d in state["home"] if d["real_ip"]}
+    assert places == {"172.20.10.4": "Unknown device 1", "172.20.10.5": "Unknown device 2"}
+    assert state["live"]["refused"] == ["172.20.10.6"]
+
+
+def test_a_reset_forgets_the_computers_but_keeps_the_address(live):
+    ask(live, "172.20.10.4")
+    before = live.state()["live"]["address"]
+    after = live.api.post("/api/session/reset", headers=live.headers).json()
+    assert after["live"]["address"] == before
+    assert not any(d["real_ip"] for d in after["home"])
+    ask(live, "172.20.10.5")
+    assert [d["label"] for d in live.state()["home"] if d["real_ip"]] == ["Unknown device 1"]
+
+
+def test_only_real_computers_send_home_traffic(live):
+    live.app.state.labs.run_traffic()
+    assert [e for e in live.state()["events"] if e["origin"] == "home"] == []
+    for path in ("/api/attack/scan", "/api/scenario/door"):
+        assert live.api.post(path, headers=live.headers).status_code == 409
+    plug = live.api.post(
+        "/api/home/attacker/connection", headers=live.headers, json={"connected": True}
+    )
+    assert plug.status_code == 409
+
+
+def test_the_dashboard_answers_only_to_this_computers_own_name(live):
+    assert live.api.get("/api/health", headers={"Host": "evil.example"}).status_code == 400
+
+
+def test_two_browser_windows_see_the_same_home(live):
+    assert live.api.post("/api/session").json()["token"] == live.token
+
+
+@pytest.mark.parametrize("wrong", ["8.8.8.8", "0.0.0.0", "127.0.0.1", "nonsense"])
+def test_it_never_listens_on_a_public_or_wildcard_address(wrong):
+    with pytest.raises(ValueError):
+        private_address(wrong)

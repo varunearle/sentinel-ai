@@ -68,7 +68,7 @@ export function HardwareTab({ lab, view, on, off, onSwitch, onShown, onDoor, onE
           {on ? "Switch the boards off" : "Switch the boards on"}
         </button>
       </div>
-      <div className="door">
+      {!lab.live && <div className="door">
         <button type="button" className="primary big" disabled={off} onClick={onDoor}>
           Owner opens the door
         </button>
@@ -84,7 +84,7 @@ export function HardwareTab({ lab, view, on, off, onSwitch, onShown, onDoor, onE
             "Sends the owner's own request from the simulated phone, through the gateway."
           )}
         </p>
-      </div>
+      </div>}
 
       {on ? (
         <div className="boards">

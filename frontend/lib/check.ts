@@ -24,7 +24,9 @@ export const isLabState = has({
   generation: number,
   reset_at: textOrNull,
   expires_at: text,
-  home: listOf(has({ key: text, label: text, ip: text, connected: flag })),
+  home: listOf(
+    has({ key: text, label: text, ip: text, connected: flag, real_ip: (v) => v === undefined || textOrNull(v) }),
+  ),
   devices: listOf(
     has({
       mac: text,
@@ -92,5 +94,6 @@ export const isLabState = has({
     ready: has({ scan: flag, password: flag, files: flag, token: flag }),
     log: listOf(has({ step: text, ts: text, lines: listOf(has({ text })) })),
   }),
+  live: (v) => v === undefined || has({ address: text, port_base: number, refused: listOf(text) })(v),
   events: listOf(has({ seq: number, ts: text, origin: text, src_ip: text, dst_ip: text, decision: text })),
 }) as (v: unknown) => v is LabState;

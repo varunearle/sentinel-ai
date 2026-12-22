@@ -50,6 +50,7 @@ export function goingOn(lab: LabState, demo: DemoState): string {
   const last = lab.attacker.log.at(-1);
   if (last) return after(last.step as AttackStep, lab);
   if (lab.incidents.length > 0) return tellStory(lab).did;
+  if (lab.live) return "Waiting for a request from the other laptop.";
   return "No attack is running. Press Run guided demo to start.";
 }
 

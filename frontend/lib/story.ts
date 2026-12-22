@@ -20,6 +20,8 @@ const lower = (label: string) => label.charAt(0).toLowerCase() + label.slice(1);
 export function subject(ip: string, lab: LabState): string {
   const device = lab.home.find((d) => d.ip === ip);
   if (!device) return "An unknown device";
+  // Nothing is known about a real computer, so it is not called an attacker.
+  if (lab.live && device.label.startsWith("Unknown")) return device.label;
   return SUBJECT[device.key] ?? `The ${lower(labelOf(device))}`;
 }
 

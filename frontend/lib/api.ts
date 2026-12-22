@@ -5,7 +5,24 @@ import { isLabState } from "./check";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 
-export type HomeDevice = { key: string; label: string; ip: string; connected: boolean };
+export type HomeDevice = {
+  key: string;
+  label: string;
+  ip: string;
+  connected: boolean;
+  /** Live mode only: the address this computer really has on the network. */
+  real_ip?: string | null;
+};
+
+/** Only there when real computers send the traffic. */
+export type LiveInfo = {
+  /** What to open on the other laptop. */
+  address: string;
+  /** Port base + N stands for home address 10.20.0.N. */
+  port_base: number;
+  /** Computers that got no answer because both places are taken. */
+  refused: string[];
+};
 
 export type Check = {
   id: string;
@@ -198,6 +215,7 @@ export type LabState = {
   agent: { ai: string | null; unavailable: string | null };
   investigations: Investigation[];
   attacker: Attacker;
+  live?: LiveInfo;
   events: GatewayEvent[];
   /** For the virtual hardware only. Null when the server has none, and then only the boards are missing. */
   boards: Boards | null;

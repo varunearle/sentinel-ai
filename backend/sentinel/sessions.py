@@ -12,7 +12,7 @@ import secrets
 import time
 from collections import Counter
 from collections.abc import Callable, Collection
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -35,12 +35,15 @@ from .home import (
     SHARED_DEVICES,
     Home,
 )
-from .network import Gateway, Link, now_iso
+from .network import LIVE_SOURCE_TYPE, Gateway, Link, Reply, Request, now_iso
 from .store import Store
 
 log = logging.getLogger("sentinel")
 Clock = Callable[[], float]
 DIVERTED_KEPT = 1000
+# In live mode each device keeps its address, so the address on the other laptop
+# still works after a reset or a restart.
+LIVE_ADDRESS_SEED = 20
 
 
 class LabsFull(Exception):
@@ -69,8 +72,11 @@ def identify(gateway: Gateway, ip: str) -> Source:
 class World:
     """Everything a reset replaces: the home, its watcher, the policy and the attacker."""
 
-    def __init__(self, clock: Clock, *, automatic_defence: bool = True) -> None:
-        self.home = home = Home(random.SystemRandom())
+    def __init__(
+        self, clock: Clock, *, automatic_defence: bool = True, live: bool = False
+    ) -> None:
+        rng = random.Random(LIVE_ADDRESS_SEED) if live else random.SystemRandom()
+        self.home = home = Home(rng, live=live)
         self.normal = expectations_for(home)
         self.detector = Detector(self.normal, home.honeytokens)
         self.defence = Defence(
@@ -172,7 +178,11 @@ class LabManager:
         self.check_devices(lab)
 
     def _new_world(self) -> World:
-        return World(self._clock, automatic_defence=self._settings.automatic_defence)
+        return World(
+            self._clock,
+            automatic_defence=self._settings.automatic_defence,
+            live=bool(self._settings.live_address),
+        )
 
     def is_current(self, lab: Lab, world: World) -> bool:
         """Whether this lab still exists and was not reset since."""
@@ -225,8 +235,22 @@ class LabManager:
         for lab in self._labs.values():
             if now - lab.last_seen <= self._settings.active_seconds:
                 lab.world.defence.expire_due()
-                lab.home.run_next_routine()
+                if self._settings.background_traffic:
+                    lab.home.run_next_routine()
                 self._save_events(lab)
+
+    def carry_live(self, lab: Lab, key: str, dst_ip: str, request: Request) -> Reply:
+        """One real request, sent through the gateway like any other."""
+        home = lab.home
+        if not home.is_connected(key):
+            home.set_connected(key, True)
+        service = home.service_at(dst_ip)
+        port, tls = (service.port, service.tls) if service else (80, False)
+        link = replace(home.link(key), source_type=LIVE_SOURCE_TYPE)
+        try:
+            return link.request(dst_ip, port, request, tls=tls)
+        finally:
+            self._save_events(lab)
 
     def attack(self, lab: Lab, step: str) -> None:
         lab.home.set_connected("attacker", True)

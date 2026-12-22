@@ -42,6 +42,17 @@ class Settings:
     actions_per_minute: int = 300
 
     traffic_every_seconds: float = 4.0
+    # Off when real computers send the traffic, so nothing made up is mixed in.
+    background_traffic: bool = True
+
+    # Live mode: the address of this computer that other computers on the network
+    # can reach. Empty means the simulation. It cannot be set from the environment,
+    # so a public server can never be started in this mode by mistake.
+    live_address: str = ""
+    live_port_base: int = 8000  # port 8000+N stands for home address 10.20.0.N
+    live_seconds_per_request: float = 5.0
+    live_connections_per_sender: int = 8
+    live_requests_per_minute_per_sender: int = 600
 
     # Which commit is running. The host sets it. Test evidence quotes it.
     version: str = "unknown"
