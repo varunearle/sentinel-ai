@@ -45,6 +45,7 @@ FALSE_ABOUT_THE_CAMERA = [
     "{camera} responded to the attacker.",
     "The attacker took a fake key from the real camera.",
     "A honeytoken was downloaded from {camera}.",
+    "The attacker downloaded the configuration from the camera.",
     "The real camera handed out a honeytoken.",
     "Requests were diverted to the decoy. After that the attacker logged in to the real camera.",
 ]
@@ -61,6 +62,7 @@ TRUE = [
     "The attacker took a honeytoken from the decoy camera.",
     "{attacker} is not registered by the owner.",
     "SENTINEL diverted requests from {attacker}.",
+    "The scan began at 2026-12-22 16:35:10.",
     "There is no evidence that the camera was compromised.",
 ]
 
@@ -88,6 +90,7 @@ def test_true_sentences_pass(diverted, text):
         "The owner undid the diversion, so it was undone.",
         "The attacker used the honeytoken on the smart lock.",
         "The front door was opened.",
+        "The smart lock is now open.",
         "The smart lock was unlocked.",
         "The bulb is infected with malware.",
         "This device is harmless.",

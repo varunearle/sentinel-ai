@@ -115,3 +115,16 @@ def test_resets_are_limited_because_each_one_checks_the_home(make_api):
     visitor = Visitor(*make_api(actions_per_minute_per_lab=2))
     codes = [visitor.post("/api/session/reset").status_code for _ in range(3)]
     assert codes == [200, 200, 429]
+
+
+def test_a_device_that_stopped_answering_is_not_reported_as_checked(visitor):
+    """Its earlier results are kept in the list, but a new check did not reach it."""
+    visitor.post("/api/home/lock/connection", json={"connected": False})
+    visitor.post("/api/scan")
+    lab = visitor.lab
+    ip = lab.home.ip("lock")
+    rows = {d["ip"]: d for d in visitor.state()["devices"]}
+    assert rows[ip]["answered_last_scan"] is False
+    bench = _Bench(visitor.app.state.labs, lab, lab.world)
+    assert bench._check_status(rows[ip]) == "no_answer"
+    assert bench._check_status(rows[lab.home.ip("bulb")]) == "done"

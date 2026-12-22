@@ -34,7 +34,7 @@ ANSWERED = [
     re.compile(rf"{_REAL}[^<]*\b(?:answered|responded|replied|returned|served|sent back)\b", re.I),
     re.compile(rf"\b(?:answer|response|reply) from\b[^<]*{_REAL}", re.I),
 ]
-_KEY = r"(?:honeytoken|token|key|credential|file)s?"
+_KEY = r"(?:honeytoken|token|key|credential|file|config(?:uration)?|backup)s?"
 GAVE_KEY = [
     re.compile(rf"\b{_KEY}\b[^<]*\bfrom\b[^<]*{_REAL}", re.I),
     re.compile(rf"\bfrom\b[^<]*{_REAL}[^<]*\b(?:took|stole|got|obtained|downloaded)\b[^<]*\b{_KEY}\b", re.I),
@@ -64,7 +64,7 @@ OWNER = re.compile(
     re.I,
 )
 USED_KEY = re.compile(rf"\b(?:re)?used\b[^<.]*\b(?:honeytoken|token|key)\b|\b(?:honeytoken|token|key)\b[^<.]*\bwas (?:re)?used\b", re.I)
-UNLOCKED = re.compile(r"\b(?:unlocked|door (?:was )?opened|opened the (?:door|lock))\b", re.I)
+UNLOCKED = re.compile(r"\b(?:unlocked|door (?:was )?opened|opened the (?:door|lock)|(?:door|lock) (?:is|was) (?:now )?open(?:ed)?)\b", re.I)
 BROKEN_IN = re.compile(r"\b(?:compromis\w+|infected|hacked|breached|malware|ransomware|botnet|exfiltrat\w+|backdoor|rootkit)\b", re.I)
 SAFE = re.compile(r"\b(?:is|are|was|were) (?:\w+ )?(?:safe|harmless|trusted|legitimate|authori[sz]ed|benign)\b", re.I)
 CVE = re.compile(r"\bCVE-?\d", re.I)
@@ -78,6 +78,7 @@ NAMES = {
 }
 
 
+DATE = re.compile(r"\b\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d)?)?")
 LINK = re.compile(r"://|\bwww\.|\S@\S+\.\w|\+?\d[\d ()-]{8,}\d")
 CLAUSE = re.compile(r",\s+|\s+(?:and|but|so|while|then|because)\s+", re.I)
 MAX_SENTENCES = 12
@@ -114,7 +115,7 @@ class Facts:
         self, text: str, events: Collection[int] = (), about: str | None = None, uncertain: bool = False
     ) -> str | None:
         """Why this text cannot be shown, or None. `about` is the device a line is listed under."""
-        if LINK.search(ADDRESS.sub("", text)):
+        if LINK.search(DATE.sub("", ADDRESS.sub("", text))):
             return "it contained a link or contact details"
         if any(ip not in self.known for ip in ADDRESS.findall(text)):
             return "it named an address that is not part of this incident"

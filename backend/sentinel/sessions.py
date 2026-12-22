@@ -494,7 +494,7 @@ class _Bench:
         )
 
     def _check_status(self, scanned: dict[str, Any] | None) -> str:
-        if scanned:
+        if scanned and scanned["answered_last_scan"]:
             return "failed" if scanned["check_failed"] else "done"
         overall = self.world.device_check["status"]
         return overall if overall in ("failed", "not_run") else "no_answer"

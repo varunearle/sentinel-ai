@@ -38,7 +38,8 @@ The checks look for known kinds of false statement in English text. They cannot 
 ## Limits
 
 3 AI reports at once, 6 an hour for a lab, 30 an hour and 25 a day for a network address, 100 a day in total, 45 seconds
-each, at most 5 rounds of tool calls, no automatic retry. The same evidence is not sent twice. The counters are in
+each, at most 5 rounds of tool calls, no automatic retry. Once an AI report is accepted, the same evidence is not
+sent again. The counters are in
 memory.
 
 ## Status
