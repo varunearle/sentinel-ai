@@ -161,7 +161,10 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         app.state.labs.delete(read_token(request))
 
     @app.post("/api/session/reset")
-    async def reset_session(lab: CurrentLab) -> dict[str, Any]:
+    async def reset_session(request: Request, lab: CurrentLab) -> dict[str, Any]:
+        # A reset checks every device again, so it is limited like other costly requests.
+        limit_or_refuse(request, f"resets:{lab.id}", config.actions_per_minute_per_lab)
+        limit_or_refuse(request, f"resets-from:{lab.client}", config.actions_per_minute_per_client)
         app.state.labs.reset(lab)
         return app.state.labs.state(lab, 0)
 
@@ -187,7 +190,7 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         limit_or_refuse(request, f"scans:{lab.client}", config.scans_per_minute_per_client)
         if not app.state.limiter.allow(f"scan:{lab.id}", config.scans_per_minute_per_lab):
             raise problem(429, "too_many_scans", "Too many scans. Wait a minute and try again.")
-        app.state.labs.scan(lab)
+        app.state.labs.check_devices(lab)
         return app.state.labs.state(lab, after)
 
     def limit_actions(request: Request, lab: Lab) -> None:

@@ -21,6 +21,14 @@ MAX_EVENTS_LISTED = 40
 MAX_CITED = 12
 
 
+# Said instead of a result when a device has none. None of these means "no problems".
+NOT_CHECKED = {
+    "no_answer": "{ip} did not answer the last device check, so its problems are unknown.",
+    "failed": "The device check of {ip} did not finish, so its problems are unknown.",
+    "not_run": "No device check has run yet, so the problems of {ip} are unknown.",
+}
+
+
 class ReportRejected(Exception):
     """The report broke a rule. The message is safe to show."""
 
@@ -95,10 +103,11 @@ def get_device(case: CaseFile, ip: str) -> Finding:
 
 
 def list_vulnerabilities(case: CaseFile, ip: str) -> Finding:
-    """Problems the last scan found on a device."""
+    """Problems the last device check found on a device."""
     device = case.devices.get(ip)
-    if device is None or not device["scanned"]:
-        return Finding(f"{ip} has not been scanned.", {"ip": ip, "scanned": False, "found": []})
+    status = device["check"] if device else "no_answer"
+    if device is None or status != "done":
+        return Finding(NOT_CHECKED[status].format(ip=ip), {"ip": ip, "check": status, "found": None})
     found = [
         {k: c[k] for k in ("title", "severity", "evidence", "events") if k in c}
         for c in device["checks"]
@@ -106,7 +115,9 @@ def list_vulnerabilities(case: CaseFile, ip: str) -> Finding:
     ]
     names = ", ".join(c["title"] for c in found) or "no problems"
     events = tuple(s for c in found for s in c.get("events", []) if s in case.events)
-    return Finding(f"The last scan of {ip} found: {names}.", {"scanned": True, "found": found}, events)
+    return Finding(
+        f"The last device check of {ip} found: {names}.", {"check": status, "found": found}, events
+    )
 
 
 def token_history(case: CaseFile, _ip: str = "") -> Finding:
@@ -149,7 +160,9 @@ def use_tool(case: CaseFile, notebook: Notebook, name: str, ip: str = "") -> Fin
 
 
 def known_addresses(case: CaseFile) -> set[str]:
-    return {ip for e in case.events.values() for ip in _addresses(e)} | set(case.devices)
+    """Who took part. The scanner's own address is no party to an incident."""
+    seen = [e for e in case.events.values() if e["origin"] != "scanner"]
+    return {ip for e in seen for ip in _addresses(e)} | set(case.devices)
 
 
 def _addresses(event: Mapping[str, Any]) -> set[str]:

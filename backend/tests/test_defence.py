@@ -3,6 +3,7 @@
 import json
 import random
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
@@ -162,7 +163,24 @@ def test_repeated_requests_never_extend_a_block(visitor):
     assert len(body["actions"]) == 2
 
 
-def test_time_to_block_uses_the_recorded_times(visitor):
+def test_time_to_block_is_measured_with_a_clock_that_never_jumps(visitor, monkeypatch):
+    """The computer's clock may be set back at any moment. The durations must not notice."""
+    days = iter(range(100_000))
+    monkeypatch.setattr(
+        "sentinel.defence.now_iso", lambda: f"{2020 - next(days) % 9}-01-01T00:00:00.000000+00:00"
+    )
+    started = time.perf_counter_ns()
+    timing = newest(visitor.attack(), "block")["timing"]
+    whole_attack_ms = (time.perf_counter_ns() - started) / 1e6
+    assert timing["clock"] == "perf_counter_ns"
+    assert 0 < timing["enforced_ms"] < timing["confirmed_ms"] < whole_attack_ms
+    # Readings of the clock itself mean nothing outside this process and are not kept.
+    assert set(timing) == {
+        "clock", "token_event", "token_used_at", "enforced_at", "confirmed_at", "enforced_ms", "confirmed_ms"
+    }
+
+
+def test_the_history_keeps_utc_times_beside_the_measurement(visitor):
     body = visitor.attack()
     timing = newest(body, "block")["timing"]
     token_event = visitor.get(f"/api/events/{timing['token_event']}").json()
@@ -171,8 +189,6 @@ def test_time_to_block_uses_the_recorded_times(visitor):
         datetime.fromisoformat(timing[k]) for k in ("token_used_at", "enforced_at", "confirmed_at")
     )
     assert used < enforced < confirmed
-    assert timing["enforced_ms"] == pytest.approx((enforced - used).total_seconds() * 1000)
-    assert timing["confirmed_ms"] == pytest.approx((confirmed - used).total_seconds() * 1000)
 
 
 def test_an_unknown_decision_stops_the_request():

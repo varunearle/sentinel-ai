@@ -8,6 +8,7 @@ sender cannot claim to be someone else.
 
 import hashlib
 import random
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -157,6 +158,9 @@ class Gateway:
         self._seq = 0
         self.policy: Policy = allow_everything
         self.on_event: Callable[[Event], None] = lambda _event: None
+        # The newest event and when its request came in, by a clock that never jumps.
+        # Only good for differences inside this process, so it is never stored.
+        self.arrival: tuple[int, int] = (0, 0)
 
     # Membership
 
@@ -211,6 +215,7 @@ class Gateway:
         request: Request | None = None,
     ) -> Reply:
         """The single path between any two hosts."""
+        arrived_ns = time.perf_counter_ns()
         decision = self.policy(
             Passage(
                 origin=link.origin,
@@ -258,6 +263,7 @@ class Gateway:
             diverted_to=diverted_to,
         )
         self._pending.append(event)
+        self.arrival = (seq, arrived_ns)
         self.on_event(event)
         # A blocked sender only notices that nothing answers.
         return Reply("timeout" if outcome == "blocked" else outcome, seq, mac, response)

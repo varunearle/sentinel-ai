@@ -4,8 +4,10 @@
     python benchmark.py https://sentinel-ai-api-mjys.onrender.com
 
 It starts 10 labs at once. Each lab runs three attacks, three guest visits and one
-infected owner's phone, with a reset before each. Everything is a controlled
-simulation. Labs are deleted at the end. Needs httpx (requirements-dev.txt).
+infected owner's phone, with a reset before each. The server measures how long it
+took from receiving the fake key to an active block, and to a block confirmed by
+its own test request, with time.perf_counter_ns inside one process. This is server
+processing time. It holds no network time. Everything is a controlled simulation. Labs are deleted at the end. Needs httpx (requirements-dev.txt).
 """
 
 import argparse
@@ -79,6 +81,7 @@ async def attack(lab: LabClient) -> dict[str, Any]:
         and all(e["decision"] == "block" for e in tries),
         "later_requests": len(tries),
         "later_requests_stopped": sum(e["decision"] == "block" for e in tries),
+        "clock": timing.get("clock"),
         "enforced_ms": timing.get("enforced_ms"),
         "confirmed_ms": timing.get("confirmed_ms"),
     }

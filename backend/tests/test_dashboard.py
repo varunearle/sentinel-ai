@@ -50,7 +50,7 @@ def test_reset_time_is_recorded_and_nothing_else_survives(visitor):
     visitor.scenario("phone")
     body = visitor.post("/api/session/reset").json()
     assert body["reset_at"]
-    for part in ("incidents", "honeytokens", "actions", "audit", "investigations", "devices"):
+    for part in ("incidents", "honeytokens", "actions", "audit", "investigations"):
         assert body[part] == []
     assert body["attacker"]["log"] == [] and not body["attacker"]["ready"]["token"]
 

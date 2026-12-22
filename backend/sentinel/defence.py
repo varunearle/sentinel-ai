@@ -12,6 +12,7 @@ module, and nothing here reads its output to decide anything.
 """
 
 import secrets
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -25,6 +26,7 @@ RANK = {"monitor": 0, "alert": 1, "divert": 2, "block": 3}
 MINIMUM_SCORE = {"divert": 50, "block": 80}
 RECOMMENDATIONS = (*RANK, "request_approval")
 CHECKS_KEPT = 6
+MEASURED_WITH = "perf_counter_ns"
 
 NEW, PENDING, UNCONFIRMED, ACTIVE = "new", "pending_approval", "unconfirmed", "active"
 REJECTED, UNDONE, EXPIRED, REPLACED = "rejected", "undone", "expired", "replaced"
@@ -182,6 +184,8 @@ class Defence:
     ) -> None:
         if action.household and not action.approved:
             raise RuntimeError("a household device must not be acted on without approval")
+        # Read first, because the test request below arrives at the gateway too.
+        arrived_seq, arrived_ns = self._gateway.arrival
         if before := self._current(action.source_ip):
             action.replaced = before.id
             self._move(before, REPLACED, actor, f"Action {action.number} took over.")
@@ -189,23 +193,29 @@ class Defence:
             self._ends[action.id] = self._clock() + BLOCK_SECONDS
             action.expires_at = _iso(self._ends[action.id])
         self._in_force[action.source_ip] = action.id
-        action.enforced_at = now_iso()  # decide() uses the rule from here on
+        enforced_ns = time.perf_counter_ns()  # decide() uses the rule from here on
+        action.enforced_at = now_iso()
         self._move(action, UNCONFIRMED, actor, why, action.evidence)
-        confirmed_at = self._confirm(action)
-        if action.kind == "block" and token_event and confirmed_at:
+        confirmed = self._confirm(action)
+        if action.kind != "block" or not confirmed or not token_event:
+            return
+        if token_event.seq == arrived_seq:
+            confirmed_at, confirmed_ns = confirmed
+            # Durations only. The UTC times are for the history, not for measuring.
             action.timing = {
+                "clock": MEASURED_WITH,
                 "token_event": token_event.seq,
                 "token_used_at": token_event.ts,
                 "enforced_at": action.enforced_at,
                 "confirmed_at": confirmed_at,
-                "enforced_ms": _ms_between(token_event.ts, action.enforced_at),
-                "confirmed_ms": _ms_between(token_event.ts, confirmed_at),
+                "enforced_ms": _to_ms(enforced_ns - arrived_ns),
+                "confirmed_ms": _to_ms(confirmed_ns - arrived_ns),
             }
 
     # Checking with real requests
 
-    def _confirm(self, action: Action) -> str | None:
-        """Test an action in force. The time it was confirmed, or None."""
+    def _confirm(self, action: Action) -> tuple[str, int] | None:
+        """Test an action in force. When it was confirmed, by both clocks, or None."""
         expected = "blocked" if action.kind == "block" else "diverted"
         check, finished_at = self._test(action, expected, (self._camera_ip, 80, False))
         passed = check["passed"]
@@ -236,12 +246,12 @@ class Defence:
 
     def _test(
         self, action: Action, expected: str, target: tuple[str, int, bool]
-    ) -> tuple[dict[str, Any], str]:
+    ) -> tuple[dict[str, Any], tuple[str, int]]:
         """One harmless request with the source's address, through the same gateway."""
         ip, port, tls = target
         link = Link(self._gateway, action.source_ip, "verifier")
         reply = link.request(ip, port, Request("GET", "/info"), tls=tls)
-        finished_at = now_iso()
+        finished_at = (now_iso(), time.perf_counter_ns())
         event = self._gateway.just_recorded(reply.seq)
         actual = _what_happened(event)
         check = {
@@ -447,6 +457,5 @@ def _iso(seconds: float) -> str:
     return datetime.fromtimestamp(seconds, UTC).isoformat(timespec="microseconds")
 
 
-def _ms_between(start: str, end: str) -> float:
-    delta = datetime.fromisoformat(end) - datetime.fromisoformat(start)
-    return round(delta.total_seconds() * 1000, 3)
+def _to_ms(nanoseconds: int) -> float:
+    return nanoseconds / 1_000_000

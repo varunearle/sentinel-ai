@@ -40,17 +40,14 @@ def test_health(api):
     assert api.get("/api/health").json()["status"] == "ok"
 
 
-def test_new_lab_has_a_home_but_no_invented_inventory(api):
-    body = state(api, start(api))
-    assert len(body["home"]) == 9
-    assert (body["devices"], body["events"], body["last_scan"]) == ([], [], None)
-
-
-def test_scan_fills_the_inventory_from_stored_probes(api):
+def test_new_lab_is_checked_and_the_inventory_comes_from_stored_probes(api):
     visitor = start(api)
-    body = api.post("/api/scan", headers=visitor).json()
+    body = state(api, visitor)
+    assert len(body["home"]) == 9
+    assert body["last_scan"]["number"] == 1
     assert body["last_scan"]["devices_answered"] == len(body["devices"]) == 7
     assert body["last_scan"]["probes_sent"] == len(body["events"])
+    assert {e["origin"] for e in body["events"]} == {"scanner"}
     camera = next(d for d in body["devices"] if d["type"] == "camera" and not d["decoy"])
     finding = next(c for c in camera["checks"] if c["id"] == "default_password")
     event = api.get(f"/api/events/{finding['events'][0]}", headers=visitor).json()
@@ -59,12 +56,15 @@ def test_scan_fills_the_inventory_from_stored_probes(api):
 
 def test_visitors_cannot_see_or_change_each_others_labs(api):
     first, second = start(api), start(api)
-    api.post("/api/scan", headers=first)
+    before = state(api, second)
+    body = api.post("/api/scan", headers=first).json()
     api.post("/api/home/bulb/connection", json={"connected": False}, headers=first)
     other = state(api, second)
-    assert (other["devices"], other["events"]) == ([], [])
+    assert (other["devices"], other["events"], other["last_scan"]["number"]) == (
+        before["devices"], before["events"], 1
+    )
     assert next(h for h in other["home"] if h["key"] == "bulb")["connected"]
-    assert api.get("/api/events/1", headers=second).status_code == 404
+    assert api.get(f"/api/events/{body['events'][-1]['seq']}", headers=second).status_code == 404
 
 
 def test_unplugged_device_stays_listed_as_not_answering(api):
@@ -88,9 +88,10 @@ def test_reset_clears_records_and_keeps_the_session(api):
     api.post("/api/scan", headers=visitor)
     api.post("/api/home/bulb/connection", json={"connected": False}, headers=visitor)
     body = api.post("/api/session/reset", headers=visitor).json()
-    assert (body["devices"], body["events"], body["generation"]) == ([], [], 2)
+    assert (body["last_scan"]["number"], len(body["devices"]), body["generation"]) == (1, 7, 2)
+    assert len(body["events"]) == body["last_scan"]["probes_sent"]
     assert next(h for h in body["home"] if h["key"] == "bulb")["connected"]
-    assert api.post("/api/scan", headers=visitor).json()["last_scan"]["number"] == 1
+    assert api.post("/api/scan", headers=visitor).json()["last_scan"]["number"] == 2
 
 
 def test_events_after_a_number_returns_only_newer_ones(api):
@@ -219,7 +220,8 @@ def test_normal_traffic_appears_by_itself(settings):
     with TestClient(create_app(replace(settings, traffic_every_seconds=0.02))) as api:
         visitor = start(api)
         deadline = time.monotonic() + 5
-        while not (events := state(api, visitor)["events"]) and time.monotonic() < deadline:
+        checked = state(api, visitor)["last_scan"]["probes_sent"]
+        while not (events := state(api, visitor, checked)["events"]) and time.monotonic() < deadline:
             time.sleep(0.02)
         assert events and all(e["origin"] == "home" for e in events)
 

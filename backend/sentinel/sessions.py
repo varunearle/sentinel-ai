@@ -6,6 +6,7 @@ with no awaits inside, so a scan cannot interleave with another request.
 """
 
 import hashlib
+import logging
 import random
 import secrets
 import time
@@ -17,7 +18,7 @@ from typing import Any
 
 from .agent import CaseFile
 from .attacker import Attacker
-from .checks import CheckResult, check_device
+from .checks import FOUND, CheckResult, check_device
 from .config import Settings
 from .deception import Honeytoken
 from .defence import Defence, Source
@@ -32,9 +33,10 @@ from .home import (
     SHARED_DEVICES,
     Home,
 )
-from .network import Gateway, now_iso
+from .network import Gateway, Link, now_iso
 from .store import Store
 
+log = logging.getLogger("sentinel")
 Clock = Callable[[], float]
 DIVERTED_KEPT = 1000
 
@@ -84,6 +86,8 @@ class World:
         self.attacker = Attacker(home.link("attacker"))
         self.investigations = Investigations()
         self.shown_events: set[int] = set()  # events that lists on the page link to
+        # The latest device check: "not_run", "done", "partial" or "failed".
+        self.device_check: dict[str, Any] = {"status": "not_run", "at": None, "problems": None}
         self.diverted: dict[int, str] = {}  # recent event -> who the gateway sent it to
 
 
@@ -134,6 +138,7 @@ class LabManager:
             id=secrets.token_hex(8), client=client, created=now, last_seen=now, world=self._new_world()
         )
         self._labs[_hash(token)] = lab
+        self.check_devices(lab)
         return token, lab
 
     def get(self, token: str) -> Lab | None:
@@ -160,6 +165,7 @@ class LabManager:
         lab.scans = 0
         lab.generation += 1
         lab.reset_at = now_iso()
+        self.check_devices(lab)
 
     def _new_world(self) -> World:
         return World(self._clock, automatic_defence=self._settings.automatic_defence)
@@ -264,13 +270,38 @@ class LabManager:
         self._save_defence(lab)
         return found
 
+    def check_devices(self, lab: Lab) -> None:
+        """Scan and check the home. Runs once for every new or reset home.
+
+        A check that breaks must not stop the lab, and must never look like a
+        clean result.
+        """
+        started_at = now_iso()
+        try:
+            self.scan(lab)
+        except Exception:
+            log.exception("device check failed")
+            self._save_events(lab)
+            lab.world.device_check = {"status": "failed", "at": started_at, "problems": None}
+            return
+        devices = [d for d in self._store.devices(lab.id) if d["answered_last_scan"]]
+        broken = any(d["check_failed"] for d in devices)
+        lab.world.device_check = {
+            "status": "partial" if broken else "done",
+            "at": started_at,
+            # The decoy is weak on purpose, so its problems are not the owner's.
+            "problems": sum(
+                c["result"] == FOUND for d in devices if not d["decoy"] for c in d["checks"]
+            ),
+        }
+
     def scan(self, lab: Lab) -> dict[str, Any]:
         gateway = lab.home.gateway
         link = gateway.scanner_link()
         started_at, started = now_iso(), time.perf_counter()
 
         found = discover(link, gateway.lease_hostname)
-        results = [(device, check_device(link, device)) for device in found]
+        results = [(device, _check_or_none(link, device)) for device in found]
 
         duration_ms = round((time.perf_counter() - started) * 1000, 1)
         probes = self._save_events(lab)
@@ -287,7 +318,7 @@ class LabManager:
         return scan
 
     def _merge(
-        self, lab: Lab, scanned_at: str, results: list[tuple[Found, list[CheckResult]]]
+        self, lab: Lab, scanned_at: str, results: list[tuple[Found, list[CheckResult] | None]]
     ) -> list[dict[str, Any]]:
         """New results replace old ones. Devices that did not answer are kept."""
         before = {d["mac"]: d for d in self._store.devices(lab.id)}
@@ -299,7 +330,8 @@ class LabManager:
                 "answered_last_scan": True,
                 "first_seen": before.get(device.mac, {}).get("first_seen", scanned_at),
                 "last_seen": scanned_at,
-                "checks": [_check_row(c) for c in checks],
+                "checks": [_check_row(c) for c in checks or ()],
+                "check_failed": checks is None,
             }
             for device, checks in results
         }
@@ -382,6 +414,7 @@ class LabManager:
             ],
             "devices": self._store.devices(lab.id),
             "last_scan": self._store.last_scan(lab.id),
+            "device_check": lab.world.device_check,
             "incidents": self._store.incidents(lab.id),
             "honeytokens": self._store.honeytokens(lab.id),
             "actions": self._store.actions(lab.id),
@@ -459,6 +492,12 @@ class _Bench:
             ),
         )
 
+    def _check_status(self, scanned: dict[str, Any] | None) -> str:
+        if scanned:
+            return "failed" if scanned["check_failed"] else "done"
+        overall = self.world.device_check["status"]
+        return overall if overall in ("failed", "not_run") else "no_answer"
+
     def _device(self, ip: str, scanned: dict[str, Any] | None) -> dict[str, Any]:
         gateway = self.world.home.gateway
         source = identify(gateway, ip)
@@ -469,11 +508,20 @@ class _Bench:
             "name_it_gave": gateway.lease_hostname(source.mac),
             "registered": source.household,
             "decoy": ip in self.world.normal.decoys,
-            "scanned": scanned is not None,
+            "check": self._check_status(scanned),
             "type": found.get("type"),
             "model": found.get("model"),
             "checks": found.get("checks", []),
         }
+
+
+def _check_or_none(link: Link, device: Found) -> list[CheckResult] | None:
+    """One device that breaks its check must not hide the results of the others."""
+    try:
+        return check_device(link, device)
+    except Exception:
+        log.exception("the check of one device failed")
+        return None
 
 
 def _token_row(token: Honeytoken) -> dict[str, Any]:

@@ -296,7 +296,8 @@ def test_cited_events_outlive_the_storage_limit(api, monkeypatch):
 @pytest.mark.parametrize("step", ["password", "files", "token"])
 def test_a_step_without_its_groundwork_sends_nothing(api, step):
     body = attack(api, start(api), step)
-    assert (body["events"], body["incidents"], body["honeytokens"]) == ([], [], [])
+    sent = [e for e in body["events"] if e["origin"] != "scanner"]
+    assert (sent, body["incidents"], body["honeytokens"]) == ([], [], [])
     assert len(body["attacker"]["log"][0]["lines"]) == 1
 
 
@@ -339,7 +340,8 @@ def test_reset_during_an_attack_starts_clean(api, app):
     visitor = start(api)
     (value,) = tokens_shown(attack(api, visitor, "scan", "password", "files"))
     body = api.post("/api/session/reset", headers=visitor).json()
-    assert (body["incidents"], body["honeytokens"], body["events"]) == ([], [], [])
+    assert (body["incidents"], body["honeytokens"]) == ([], [])
+    assert {e["origin"] for e in body["events"]} == {"scanner"}  # only the new home's own check
     assert body["attacker"]["log"] == []
     assert [s for s, ready in body["attacker"]["ready"].items() if ready] == ["scan"]
 
