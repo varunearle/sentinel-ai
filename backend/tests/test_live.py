@@ -41,7 +41,7 @@ class Live:
     def open(self):
         self.api.__enter__()
         # Never open the real camera during tests; capture is covered with a fake one.
-        self.app.state.live._webcam._capturer = None
+        self.app.state.live._webcam._capturers = []
         self.token = self.api.post("/api/session").json()["token"]
         self.headers = {"Authorization": f"Bearer {self.token}"}
         return self
@@ -482,7 +482,7 @@ class FakeCapturer:
 
 
 def test_a_fake_capturer_gives_a_live_state_and_real_frame():
-    cam = Webcam(capturer=FakeCapturer())
+    cam = Webcam(capturers=[FakeCapturer()])
     try:
         cam.turn(True)
         for _ in range(100):
@@ -497,7 +497,7 @@ def test_a_fake_capturer_gives_a_live_state_and_real_frame():
 
 
 def test_turning_the_webcam_off_stops_it_and_forgets_the_frame():
-    cam = Webcam(capturer=FakeCapturer())
+    cam = Webcam(capturers=[FakeCapturer()])
     cam.turn(True)
     time.sleep(0.2)
     cam.turn(False)
@@ -509,7 +509,7 @@ def test_a_half_written_or_tiny_frame_is_never_shown_as_a_picture():
     assert not valid_jpeg(b"\xff\xd8tiny\xff\xd9")  # too small
     assert not valid_jpeg(b"\xff\xd8" + b"x" * 5000)  # no end marker (still being written)
     assert valid_jpeg(JPEG)
-    cam = Webcam(capturer=FakeCapturer(data=b"\xff\xd8truncated"))  # never a whole JPEG
+    cam = Webcam(capturers=[FakeCapturer(data=b"\xff\xd8truncated")])  # never a whole JPEG
     try:
         cam.turn(True)
         time.sleep(0.3)
@@ -519,7 +519,7 @@ def test_a_half_written_or_tiny_frame_is_never_shown_as_a_picture():
 
 
 def test_a_real_jpeg_reaches_the_snapshot_when_the_camera_is_live(live):
-    live.app.state.live._webcam = Webcam(capturer=FakeCapturer())
+    live.app.state.live._webcam = Webcam(capturers=[FakeCapturer()])
     live.app.state.live.set_camera(True)
     for _ in range(100):
         if live.state()["live"]["camera"]["status"] == "live":
@@ -528,3 +528,100 @@ def test_a_real_jpeg_reaches_the_snapshot_when_the_camera_is_live(live):
     assert live.state()["live"]["camera"]["status"] == "live"
     status, ctype, body = snapshot(live, live.base + camera_octet(live))
     assert status == 200 and ctype == "image/jpeg" and body == JPEG
+
+
+# --- Stage 3 follow-up: the smooth MJPEG video stream --------------------------
+
+from sentinel.views import _asset
+
+
+def stream(live, port, creds=("admin", "admin"), seconds=1.5):
+    """Open the video stream, read a little, close. Returns (status, ctype, [jpeg...])."""
+    if creds:
+        k = base64.b64encode(f"{creds[0]}:{creds[1]}".encode()).decode()
+        target = "/stream?k=" + k
+    else:
+        target = "/stream"
+    request = f"GET {target} HTTP/1.1\r\nHost: x\r\nAccept: image/*\r\n\r\n".encode()
+    buf = b""
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
+        s.sendall(request)
+        s.settimeout(seconds)
+        try:
+            while len(buf) < 2_000_000:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                buf += chunk
+                if buf.count(b"--frame") >= 3:
+                    break
+        except TimeoutError:
+            pass
+    if not buf:
+        return None
+    head, _, body = buf.partition(b"\r\n\r\n")
+    status = int(head.split(b" ", 2)[1])
+    ctype = next((l.split(b": ", 1)[1].decode() for l in head.split(b"\r\n")
+                  if l.lower().startswith(b"content-type")), "")
+    parts, i = [], 0
+    while True:
+        a = body.find(b"\xff\xd8", i)
+        if a < 0:
+            break
+        b = body.find(b"\xff\xd9", a + 2)
+        if b < 0:
+            break
+        parts.append(body[a:b + 2])
+        i = b + 2
+    return status, ctype, parts
+
+
+def live_camera(live):
+    """Give the live home a camera that really produces frames (a fake capturer)."""
+    cam = Webcam(capturers=[FakeCapturer()])
+    live.app.state.live._webcam = cam
+    live.app.state.live.set_camera(True)
+    for _ in range(100):
+        if live.state()["live"]["camera"]["status"] == "live":
+            return
+        time.sleep(0.02)
+    raise AssertionError("the fake camera never went live")
+
+
+def test_the_stream_is_mjpeg_video_of_the_real_camera(live):
+    live_camera(live)
+    status, ctype, parts = stream(live, live.base + camera_octet(live))
+    assert status == 200 and ctype.startswith("multipart/x-mixed-replace")
+    assert JPEG in parts  # the real webcam frames, many of them
+
+
+def test_the_stream_needs_the_login(live):
+    live_camera(live)
+    assert stream(live, live.base + camera_octet(live), creds=None) is None
+
+
+def test_the_stream_swaps_to_the_empty_room_when_diverted(live):
+    live_camera(live)
+    laptop = Laptop(live, sender="127.0.0.1")
+    laptop.search()
+    laptop.passwords()  # score passes 50: the real camera is diverted now
+    assert laptop.score() >= 50
+    status, ctype, parts = stream(live, live.base + camera_octet(live))
+    assert status == 200
+    assert _asset("decoy_room") in parts  # the empty room, as video
+    assert JPEG not in parts  # never the real webcam once diverted
+
+
+def test_a_blocked_computer_gets_no_video(live):
+    live_camera(live)
+    laptop = Laptop(live, sender="127.0.0.1")
+    for step in (laptop.search, laptop.passwords, laptop.files, laptop.use_key):
+        step()
+    assert stream(live, live.base + camera_octet(live)) is None  # not one byte
+
+
+def test_the_stream_shows_the_test_picture_when_no_camera_can_be_read(live):
+    live.app.state.live.set_camera(True)  # harness has no capturer: state is "test"
+    assert live.state()["live"]["camera"]["status"] == "test"
+    status, ctype, parts = stream(live, live.base + camera_octet(live))
+    assert status == 200 and _asset("test_picture") in parts

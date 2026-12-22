@@ -26,6 +26,7 @@ import tempfile
 from collections import Counter
 from contextlib import suppress
 from typing import Any, NamedTuple
+from urllib.parse import parse_qs
 
 import h11
 import uvicorn
@@ -34,7 +35,7 @@ from .config import Settings
 from .home import LIVE_PLACES
 from .limits import RateLimiter
 from .network import SUBNET_PREFIX, Request, Response
-from .views import CAMERA_PAGE, JPEG, decoy_room, real_room
+from .views import CAMERA_PAGE, JPEG, decoy_room, real_room, stream_frame
 from .webcam import Webcam
 from .sessions import Lab, LabManager, World
 
@@ -47,6 +48,8 @@ MAX_PATH, MAX_METHOD = 200, 10
 MAX_CREDENTIAL = 100  # a login field or a key, longer than any real one here
 MAX_OPEN_CONNECTIONS = 200
 REFUSED_KEPT = 10
+STREAM_PATH = "/stream"  # the camera page points its <img> here for smooth video
+STREAM_FPS = 15
 
 
 class Served(NamedTuple):
@@ -158,6 +161,56 @@ class LiveEntrance:
         dst_ip = f"{SUBNET_PREFIX}{port - self._config.live_port_base}"
         return self._labs.carry_live(lab, place, dst_ip, request).response
 
+    # The smooth video stream
+
+    async def _stream(self, writer: asyncio.StreamWriter, real_ip: str, port: int, request: Request) -> None:
+        """A long request that sends the camera as MJPEG. Gated once, then re-checked per frame."""
+        if not self._limiter.allow(f"live:{real_ip}", self._config.live_requests_per_minute_per_sender):
+            return
+        _, lab = self.session()
+        place = self._place_for(real_ip)
+        if place is None:
+            return
+        dst_ip = f"{SUBNET_PREFIX}{port - self._config.live_port_base}"
+        if self._camera_role(lab, dst_ip, False) is None:
+            writer.write(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            return
+        # Open the stream through the gateway as one snapshot: it is recorded once, it
+        # enforces the login, and it decides allow / divert / block for the opening.
+        opener = Request("GET", "/snapshot", request.username, request.password, request.token)
+        response = self._labs.carry_live(lab, place, dst_ip, opener).response
+        if response is None or response.status == 401:
+            return  # blocked, nobody there, or a bad login: not one byte of video
+        await self._pump(writer, lab, lab.home.ip(place), dst_ip)
+
+    async def _pump(self, writer: asyncio.StreamWriter, lab: Lab, place_ip: str, dst_ip: str) -> None:
+        """Frame after frame, re-reading the standing policy each time and recording nothing."""
+        head = (
+            "HTTP/1.1 200 OK\r\n"
+            "Content-Type: multipart/x-mixed-replace; boundary=frame\r\n"
+            "Cache-Control: no-store\r\n"
+            "X-Content-Type-Options: nosniff\r\n"
+            "Content-Security-Policy: default-src 'none'\r\n"
+            "Connection: close\r\n\r\n"
+        )
+        writer.write(head.encode())
+        defence = lab.world.defence
+        camera_ip, decoy_ip = lab.home.ip("camera"), lab.home.ip("decoy_camera")
+        while not writer.is_closing():
+            kind = defence.policy_state().get(place_ip, (None,))[0]
+            if kind == "block":
+                return  # the gateway is blocking this computer now: the stream stops
+            diverted = kind == "divert" and dst_ip == camera_ip
+            role = "decoy" if diverted or dst_ip == decoy_ip else "real"
+            frame = stream_frame(role, self._webcam)
+            part = b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n%s\r\n" % (
+                len(frame), frame,
+            )
+            writer.write(part)
+            async with asyncio.timeout(self._config.live_seconds_per_request):
+                await writer.drain()
+            await asyncio.sleep(1 / STREAM_FPS)
+
     # Sockets
 
     async def start(self) -> None:
@@ -201,6 +254,9 @@ class LiveEntrance:
             if read is None:
                 return
             request, wants_page = read
+            if request.path == STREAM_PATH and request.method == "GET":
+                await self._stream(writer, sender, port, request)
+                return
             served = self.serve(sender, port, request, wants_page)
             if served is None:
                 return  # blocked, or nobody there: not one byte goes back
@@ -241,16 +297,34 @@ async def _read_request(
         else:
             return None  # the sender closed the connection
     method = head.method.decode("ascii")
-    path = head.target.decode("ascii").partition("?")[0]
+    path, _, query = head.target.decode("ascii").partition("?")
     if not path.startswith("/") or len(path) > MAX_PATH or len(method) > MAX_METHOD:
         return None
     accept = next((v for k, v in head.headers if k == b"accept"), b"")
     username, password, token = _credentials(head.headers)
+    if username is None and query:
+        # The <img> MJPEG stream cannot send an Authorization header, so the login
+        # (the factory default being shown off) rides in ?k=base64(user:pass).
+        username, password = _query_credentials(query) or (username, password)
     return Request(method, path, username, password, token), b"text/html" in accept
 
 
 def _header(headers: list[tuple[bytes, bytes]], name: bytes) -> bytes:
     return next((v for k, v in headers if k.lower() == name), b"")
+
+
+def _query_credentials(query: str) -> tuple[str, str] | None:
+    """A login from ?k=base64(user:pass), for the stream's <img> that cannot set a header."""
+    values = parse_qs(query, keep_blank_values=False)
+    k = (values.get("k") or [""])[0]
+    if not k or len(k) > 4 * MAX_CREDENTIAL:
+        return None
+    try:
+        raw = base64.b64decode(k, validate=True).decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
+        return None
+    username, _, password = raw.partition(":")
+    return username[:MAX_CREDENTIAL], password[:MAX_CREDENTIAL]
 
 
 def _credentials(
