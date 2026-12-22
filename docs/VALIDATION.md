@@ -139,7 +139,7 @@ This was on an earlier commit: 363 of 363 backend tests and 52 of 53 browser tes
 benchmark, which did not exist yet. It passes in the final local run. The clean clone was not repeated after that. It was the same computer, so Python, Node
 and Chrome were already installed.
 
-## Virtual hardware (branch v2, not released)
+## Virtual hardware (released in v2.0)
 
 - Backend tests: 396 of 396, 29 of them new ([output](checkpoint-6/backend-tests.txt)).
 - Browser tests on our computer: 74 of 74, 20 of them new ([output](checkpoint-6/browser-tests-local.txt)). Six of them
@@ -156,7 +156,16 @@ reported version `1dc44802aea5`. The guided demo ran to the end in the 3D home, 
 opened and closed for the owner, and the Hardware tab opened. No page errors. 396 of 396 backend tests and 87 of 87
 browser tests passed on our computer before the release.
 
-## Accuracy on harder cases (branch v2.1, not released)
+## v2.1 on the public site
+
+Checked on 22 December 2026 at https://sentinel-ai-eight-psi.vercel.app, after the backend reported version
+`1de28af25370`. The guided demo ran to the end at 1366x768 and 390x844, the door stayed shut for the fake key and opened
+and closed for the owner. An owner decision was approved and undone in full screen, with the simulation label in sight.
+The Results page opened and four of its data files matched the repository. No page errors. Before the release, 425 of 425
+backend tests passed on our computer. In the full browser run 93 of 94 passed. The other was a test that clicked in the
+moment in which clicks are now ignored. It was corrected and passed when its file was run again.
+
+## Accuracy on harder cases (released in v2.1)
 
 20 harder attacks and 20 suspicious normal days, committed (`fc5c45f`) before any rule changed. A fixed seed put one of
 each pair in the tuning half and the other in the final half. The rules were frozen in `edf4ce6`, and the final half ran
@@ -189,7 +198,7 @@ IoT-23, a public research dataset (CC BY 4.0), nine text logs, 806 cases of 10 m
 Only the scan limits could be tested, see the Results page. Repeat with `python -m accuracy.evaluate after --half tuning
 --try` and `python -I accuracy/iot23.py FOLDER` in `backend`. Files are in `backend/accuracy`.
 
-## Security review of v2.0 and v2.1 (branch v2.1, not released)
+## Security review of v2.0 and v2.1 (released in v2.1)
 
 Two read-only reviews by AI agents, one of the server and one of the website, of everything since v1.0.1. The two main
 findings were reproduced before they were fixed.
@@ -209,7 +218,7 @@ test: 6 of 10 caught, the same 4 missed, no false alarms. One shared attack is n
 
 Not checked: the live site's settings, known vulnerabilities of the Python packages, and load on the hosted server.
 
-## Bigger 3D home (branch v2.1, not released)
+## Bigger 3D home (released in v2.1)
 
 Share of the window covered by the 3D scene, also during the guided demo, and drawing speed while turning the house.
 One Mac with an M4 chip, Chrome without a window ([output](big-3d-home/size-and-speed.txt), pictures in the same folder):
