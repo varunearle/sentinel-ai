@@ -6,6 +6,8 @@ type Props = {
   actions: Action[];
   home: HomeDevice[];
   busy: string | null;
+  /** False just after the list changed, when a button may have moved. */
+  settled: boolean;
   onDecide: (id: string, decision: Decision) => void;
   onEvent: (seq: number) => void;
 };
@@ -39,27 +41,32 @@ function effect(action: Action): string {
   return `Every request is stopped at the gateway until ${clockTime(action.expires_at ?? "")}. New requests do not extend this.`;
 }
 
-function ActionEntry({ action, home, busy, onDecide, onEvent }: Omit<Props, "actions"> & { action: Action }) {
+function ActionEntry({ action, home, busy, settled, onDecide, onEvent }: Omit<Props, "actions"> & { action: Action }) {
   const waiting = action.status === "pending_approval";
   const inForce = action.status === "active" || action.status === "unconfirmed";
   const check = action.checks.at(-1);
   const text = effect(action);
+  const press = (decision: Decision) => ({
+    disabled: busy !== null,
+    "aria-disabled": !settled || undefined,
+    onClick: () => settled && onDecide(action.id, decision),
+  });
   return (
     <li className={waiting || inForce ? "action open" : "action"}>
       <div className="bar">
         <strong>{headline(action)}</strong>
         {waiting && (
           <span className="choices">
-            <button type="button" className="primary" disabled={busy !== null} onClick={() => onDecide(action.id, "approve")}>
+            <button type="button" className="primary" {...press("approve")}>
               Approve
             </button>
-            <button type="button" disabled={busy !== null} onClick={() => onDecide(action.id, "reject")}>
+            <button type="button" {...press("reject")}>
               Reject
             </button>
           </span>
         )}
         {inForce && (
-          <button type="button" disabled={busy !== null} onClick={() => onDecide(action.id, "undo")}>
+          <button type="button" {...press("undo")}>
             Undo {action.kind}
           </button>
         )}

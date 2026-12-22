@@ -108,6 +108,27 @@ def test_shared_guessing(each, expected):
     assert all(rules(events, ip) == {expected} for ip in team)
 
 
+def test_a_guest_beside_a_busy_attacker_is_not_treated_as_a_partner(visitor):
+    """Found in the security review: this guest was diverted for what the attacker did."""
+    stage = visitor.lab.world
+    home = stage.home
+    home.set_connected("attacker", True)
+    attacker = home.link("attacker")
+    for n in range(2, 24):
+        attacker.ping(f"10.20.0.{n}")
+    for n in range(12):
+        attacker.request(home.ip("speaker"), 8443, Request("POST", "/login", "owner", str(n)), tls=True)
+    home.run_guest_visit()
+    guest = home.link("guest_phone")
+    for n in range(40, 46):
+        guest.ping(f"10.20.0.{n}")
+    guest.request(home.ip("speaker"), 8443, Request("POST", "/login", "owner", "typo"), tls=True)
+    stage.detector.update()
+    scores = [r["score"] for r in stage.detector.reports() if guest.ip in r["sources"]]
+    assert scores == [10]
+    assert not [a for a in stage.defence._actions.values() if a.source_ip == guest.ip]
+
+
 @pytest.mark.parametrize(
     ("contacts", "gap", "expected"),
     [(5, 60, {"repeated_outbound"}), (4, 60, {"outbound"}), (30, 1, {"outbound"})],

@@ -35,7 +35,11 @@ class Settings:
     resets_per_minute_per_client: int = 100
     # Attacker steps and scenarios.
     actions_per_minute_per_lab: int = 20
-    actions_per_minute_per_client: int = 300
+    # A class of 40 behind one address can still each run the whole demo in one minute.
+    actions_per_minute_per_client: int = 200
+    # Everybody together, so many addresses cannot use up a small server. One address
+    # alone can never use all of it.
+    actions_per_minute: int = 300
 
     traffic_every_seconds: float = 4.0
 

@@ -175,6 +175,41 @@ test.describe("the 3D home on the page", () => {
     });
   }
 
+  for (const view of ["3d", "2d"] as const) {
+    test(`a click that is on its way never lands on another device (${view})`, async ({ page }) => {
+      await open(page, view);
+      if (view === "3d") await drawn3d(page);
+      await page.getByRole("button", { name: "Infected owner's phone" }).click();
+      const card = page.locator(".decisions");
+      const approve = card.getByRole("button", { name: "Approve" });
+      await expect(approve).toBeEnabled();
+      const box = (await approve.boundingBox())!;
+      await step(page, 1).click();
+      await expect(step(page, 1)).toContainText("Done:");
+      const sent: string[] = [];
+      page.on("request", (r) => /\/api\/actions\//.test(r.url()) && sent.push(r.url()));
+      // Click where Approve was, in the very moment the attacker's diversion joins the list.
+      const clicked = page.evaluate(
+        ([x, y]) =>
+          new Promise<string>((done) => {
+            const list = document.querySelector(".decisions ul")!;
+            new MutationObserver((_, watcher) => {
+              if (!/Undo/.test(list.textContent ?? "")) return;
+              watcher.disconnect();
+              const hit = document.elementFromPoint(x, y)!.closest("button");
+              hit?.click();
+              done(hit?.getAttribute("aria-disabled") ?? "no button");
+            }).observe(list, { childList: true });
+          }),
+        [box.x + box.width / 2, box.y + box.height / 2],
+      );
+      await step(page, 2).click();
+      expect(await clicked).toBe("true");
+      await expect(card.getByRole("button", { name: "Undo diversion" })).toBeEnabled();
+      expect(sent).toEqual([]);
+    });
+  }
+
   test("a decision stays in sight, also with the device list open and in full screen", async ({ page }) => {
     await open(page, "3d");
     await drawn3d(page);
@@ -186,6 +221,8 @@ test.describe("the 3D home on the page", () => {
     await approve.click({ trial: true }); // nothing lies on it
     await page.getByRole("button", { name: "Full screen", exact: true }).click();
     await expect(page.getByRole("button", { name: "Leave full screen" })).toBeVisible();
+    await expect(page.locator(".only-full")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".only-full")).toHaveText("Controlled simulation. No real devices.");
     for (const part of [".lock-card", ".risk", ".decisions"]) await expect(page.locator(part)).toBeInViewport({ ratio: 1 });
     await approve.click();
     await expect(page.locator(".decisions")).toContainText("Undo");

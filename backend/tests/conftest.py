@@ -16,6 +16,7 @@ def quiet_settings(tmp_path, **changes) -> Settings:
         "traffic_every_seconds": 3600,
         "actions_per_minute_per_lab": 1000,
         "actions_per_minute_per_client": 1000,
+        "actions_per_minute": 1000,
         "requests_per_minute_per_lab": 2000,
         "llm_api_key": "",
         "hide_tokens": False,

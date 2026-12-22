@@ -86,7 +86,8 @@ test("fast double clicks send one request", async ({ page }) => {
   const twice = (name: string) =>
     page.getByRole("button", { name }).first().evaluate((b: HTMLButtonElement) => (b.click(), b.click(), b.click()));
   await twice("Infected owner's phone");
-  await expect(decisions(page).getByRole("button", { name: "Approve" })).toBeVisible();
+  // Clicks are ignored for a moment after a decision appears, so wait until the button is ready.
+  await expect(decisions(page).getByRole("button", { name: "Approve" })).toBeEnabled();
   await twice("Approve");
   await expect(story(page)).toContainText("The owner approved the block.");
   expect(posts.filter((p) => p.includes("/scenario/"))).toHaveLength(1);

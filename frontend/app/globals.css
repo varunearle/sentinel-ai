@@ -47,7 +47,7 @@ button {
   border: 1px solid #98a49d; border-radius: 4px; cursor: pointer;
 }
 button:hover:not(:disabled) { border-color: var(--ink); }
-button:disabled { opacity: 0.55; cursor: default; }
+button:disabled, button[aria-disabled="true"] { opacity: 0.55; cursor: default; }
 button.primary, button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.link {
   min-height: 24px; min-width: 24px; padding: 0 4px; border: 0; background: none;
@@ -162,6 +162,7 @@ table.wrap .details { white-space: normal; min-width: 320px; }
 .say { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 700; }
 .detected { margin: 2px 0 0; grid-column: 1; color: var(--soft); }
 .link-state { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: flex-end; max-width: 380px; font-size: 15px; }
+.only-full { display: none; color: var(--medium); font-weight: 700; }
 .link-state .on { color: var(--normal); font-weight: 700; }
 .link-state .off { color: var(--high); font-weight: 700; }
 
@@ -370,6 +371,7 @@ button.text { min-height: 26px; padding: 0 8px; }
   .show-3d .decisions.waiting-owner { padding: 7px 10px; }
   .show-3d .decisions.nothing { position: absolute; clip-path: inset(50%); }
   .show-3d:has(.home3d-list) .decisions { margin-right: 210px; }
+  .dash:fullscreen .only-full { display: inline; }
   .dash:fullscreen { height: 100vh; padding: 10px; background: var(--paper); }
 }
 

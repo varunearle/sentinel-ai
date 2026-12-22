@@ -11,7 +11,7 @@ const ROWS = 12;
 const BOARD_NAME: Record<DeviceBoard, string> = {
   lock: "Smart lock",
   bulb: "Smart bulb",
-  camera: "Real camera",
+  camera: "Home camera (simulated)",
   decoy_camera: "Fake camera (decoy)",
 };
 
@@ -81,7 +81,7 @@ export function HardwareTab({ lab, view, on, off, onSwitch, onShown, onDoor, onE
               </button>
             </>
           ) : (
-            "Sends the owner's real request from the owner's phone, through the gateway."
+            "Sends the owner's own request from the simulated phone, through the gateway."
           )}
         </p>
       </div>
@@ -97,7 +97,7 @@ export function HardwareTab({ lab, view, on, off, onSwitch, onShown, onDoor, onE
           <BoardCard small title="Smart bulb" says={says("bulb", `${view.parts.bulb?.lit.lamp ? "On" : "Off"}. Switched ${times(reached?.bulb)}.`)}>
             <LightParts parts={view.parts.bulb} name="lamp" color="yellow" label="Lamp" />
           </BoardCard>
-          <BoardCard small title="Real camera" says={says("camera", `Answered ${times(reached?.camera)}. Blinks when it answers.`)}>
+          <BoardCard small title="Home camera (simulated)" says={says("camera", `Answered ${times(reached?.camera)}. Blinks when it answers.`)}>
             <LightParts parts={view.parts.camera} name="light" color="green" label="Real" />
           </BoardCard>
           <BoardCard small title="Fake camera (decoy)" says={says("decoy_camera", `Answered ${times(reached?.decoy_camera)}. Lights when it answers.`)}>

@@ -30,6 +30,7 @@ def app(tmp_path):
             traffic_every_seconds=3600,
             actions_per_minute_per_lab=1000,
             actions_per_minute_per_client=1000,
+            actions_per_minute=1000,
             requests_per_minute_per_lab=1000,
             # These tests are about detection. test_defence.py covers the response.
             automatic_defence=False,

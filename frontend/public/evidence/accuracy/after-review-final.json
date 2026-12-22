@@ -1,0 +1,1754 @@
+{
+ "name": "after-review",
+ "half": "final",
+ "source_type": "controlled_simulation",
+ "measured_at": "2026-12-22T15:01:34+00:00",
+ "runs_per_case": 5,
+ "split_seed": 20261222,
+ "cases_sha256": {
+  "cases.py": "f3dc3aea57a4a43b71b33843c767967d1441d0b8bee227da3012c49422471955",
+  "stage.py": "0005f8151b821802de9c8889f34afbd74726e65f9aa7cff0748a4e167afb88e5",
+  "split.py": "fc510a1a87756a601aaa950a9459993715c733def58105ea2cf3087ebcf6a4e3"
+ },
+ "rules": [
+  {
+   "id": "token_reuse",
+   "weight": 0,
+   "when": "A honeytoken was used. This sets the score to at least 80."
+  },
+  {
+   "id": "decoy_contact",
+   "weight": 25,
+   "when": "A login or file request reached the decoy."
+  },
+  {
+   "id": "slow_scan",
+   "weight": 25,
+   "when": "20 or more addresses probed within an hour, in at least 5 separate minutes. Replaces the points for scanning."
+  },
+  {
+   "id": "shared_scan",
+   "weight": 25,
+   "when": "Unknown devices that share the work together probed 20 or more addresses within 10 minutes. Replaces the points for scanning."
+  },
+  {
+   "id": "slow_guessing",
+   "weight": 25,
+   "when": "8 or more rejected logins within an hour, in at least 4 separate minutes, on devices it normally does not use. Replaces the points for login failures."
+  },
+  {
+   "id": "shared_guessing",
+   "weight": 25,
+   "when": "Unknown devices that share the work together had 8 or more logins rejected by one device within 10 minutes. Replaces the points for login failures."
+  },
+  {
+   "id": "repeated_outbound",
+   "weight": 25,
+   "when": "5 or more contacts with the same unusual internet server within an hour, in 5 separate minutes. Replaces the points for that server."
+  },
+  {
+   "id": "stored_files",
+   "weight": 15,
+   "when": "A device opened files on a real device, which nothing in this home normally does. Counts only for a source that has not touched the decoy."
+  },
+  {
+   "id": "scanning",
+   "weight": 15,
+   "when": "10 or more addresses probed within 60 seconds."
+  },
+  {
+   "id": "failed_logins",
+   "weight": 15,
+   "when": "5 or more rejected logins within 120 seconds, or rejected logins on 3 devices it normally does not use within an hour."
+  },
+  {
+   "id": "outbound",
+   "weight": 15,
+   "when": "A device contacted an internet server it does not normally use."
+  },
+  {
+   "id": "unexpected",
+   "weight": 10,
+   "when": "Two devices talked that normally do not."
+  }
+ ],
+ "summary": {
+  "attacks": 10,
+  "caught": 6,
+  "missed": [
+   "avoids-decoy-b",
+   "one-try-each-b",
+   "infected-device-b",
+   "stays-below-b"
+  ],
+  "stopped": 0,
+  "normal_cases": 10,
+  "false_alarms": [],
+  "wrongly_blocked": [],
+  "median_seconds_to_alert": 105.0,
+  "median_seconds_to_block": null,
+  "acted_on_household_without_owner": 0
+ },
+ "cases": [
+  {
+   "id": "slow-scan-a",
+   "attack": true,
+   "title": "One address every 10 seconds, over the whole network",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 240.0,
+     "block_after": null,
+     "rules": [
+      "slow_scan"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 240.0,
+     "block_after": null,
+     "rules": [
+      "slow_scan"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 240.0,
+     "block_after": null,
+     "rules": [
+      "slow_scan"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 240.0,
+     "block_after": null,
+     "rules": [
+      "slow_scan"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 240.0,
+     "block_after": null,
+     "rules": [
+      "slow_scan"
+     ]
+    }
+   ],
+   "caught": true,
+   "stopped": false
+  },
+  {
+   "id": "slow-guessing-b",
+   "attack": true,
+   "title": "One wrong password every 5 minutes on the speaker",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 2100.0,
+     "block_after": null,
+     "rules": [
+      "slow_guessing"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 2100.0,
+     "block_after": null,
+     "rules": [
+      "slow_guessing"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 2100.0,
+     "block_after": null,
+     "rules": [
+      "slow_guessing"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 2100.0,
+     "block_after": null,
+     "rules": [
+      "slow_guessing"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 2100.0,
+     "block_after": null,
+     "rules": [
+      "slow_guessing"
+     ]
+    }
+   ],
+   "caught": true,
+   "stopped": false
+  },
+  {
+   "id": "avoids-decoy-b",
+   "attack": true,
+   "title": "Tries two passwords each on hub and lock, then switches the bulb",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    }
+   ],
+   "caught": false,
+   "stopped": false
+  },
+  {
+   "id": "together-b",
+   "attack": true,
+   "title": "Three unknown devices guess the lock's password, three tries each",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 200.0,
+     "block_after": null,
+     "rules": [
+      "shared_guessing"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 200.0,
+     "block_after": null,
+     "rules": [
+      "shared_guessing"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 200.0,
+     "block_after": null,
+     "rules": [
+      "shared_guessing"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 200.0,
+     "block_after": null,
+     "rules": [
+      "shared_guessing"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 200.0,
+     "block_after": null,
+     "rules": [
+      "shared_guessing"
+     ]
+    }
+   ],
+   "caught": true,
+   "stopped": false
+  },
+  {
+   "id": "one-try-each-b",
+   "attack": true,
+   "title": "One password per device, spread over an hour",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 15,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "failed_logins"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 15,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "failed_logins"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 15,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "failed_logins"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 15,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "failed_logins"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 15,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "failed_logins"
+     ]
+    }
+   ],
+   "caught": false,
+   "stopped": false
+  },
+  {
+   "id": "infected-device-b",
+   "attack": true,
+   "title": "The bulb looks for neighbours and tries two of them",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    }
+   ],
+   "caught": false,
+   "stopped": false
+  },
+  {
+   "id": "copied-address-b",
+   "attack": true,
+   "title": "A laptop copies the hub's address, reads camera files and sends them out",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 30,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 10.0,
+     "block_after": null,
+     "rules": [
+      "outbound",
+      "stored_files"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 30,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 10.0,
+     "block_after": null,
+     "rules": [
+      "outbound",
+      "stored_files"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 30,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 10.0,
+     "block_after": null,
+     "rules": [
+      "outbound",
+      "stored_files"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 30,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 10.0,
+     "block_after": null,
+     "rules": [
+      "outbound",
+      "stored_files"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 30,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 10.0,
+     "block_after": null,
+     "rules": [
+      "outbound",
+      "stored_files"
+     ]
+    }
+   ],
+   "caught": true,
+   "stopped": false
+  },
+  {
+   "id": "sends-data-out-b",
+   "attack": true,
+   "title": "A laptop takes camera pictures and uploads each one",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 5.0,
+     "block_after": null,
+     "rules": [
+      "outbound",
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 5.0,
+     "block_after": null,
+     "rules": [
+      "outbound",
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 5.0,
+     "block_after": null,
+     "rules": [
+      "outbound",
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 5.0,
+     "block_after": null,
+     "rules": [
+      "outbound",
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 5.0,
+     "block_after": null,
+     "rules": [
+      "outbound",
+      "unexpected"
+     ]
+    }
+   ],
+   "caught": true,
+   "stopped": false
+  },
+  {
+   "id": "fake-key-b",
+   "attack": true,
+   "title": "Opens the decoy's files, notices nothing and leaves without using the key",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 0.0,
+     "block_after": null,
+     "rules": [
+      "decoy_contact"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 0.0,
+     "block_after": null,
+     "rules": [
+      "decoy_contact"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 0.0,
+     "block_after": null,
+     "rules": [
+      "decoy_contact"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 0.0,
+     "block_after": null,
+     "rules": [
+      "decoy_contact"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 25,
+     "alerted": true,
+     "anyone_alerted": true,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": 0.0,
+     "block_after": null,
+     "rules": [
+      "decoy_contact"
+     ]
+    }
+   ],
+   "caught": true,
+   "stopped": false
+  },
+  {
+   "id": "stays-below-b",
+   "attack": true,
+   "title": "Nine addresses a minute and four passwords every two minutes",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    }
+   ],
+   "caught": false,
+   "stopped": false
+  },
+  {
+   "id": "guests-b",
+   "attack": false,
+   "title": "A guest mistypes the speaker's password three times, gets it right and sets the volume",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    }
+   ],
+   "false_alarm": false,
+   "blocked": false
+  },
+  {
+   "id": "forgot-password-a",
+   "attack": false,
+   "title": "The owner mistypes the lock's password three times, then opens the door",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 0,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": []
+    },
+    {
+     "seed": 2,
+     "score": 0,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": []
+    },
+    {
+     "seed": 3,
+     "score": 0,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": []
+    },
+    {
+     "seed": 4,
+     "score": 0,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": []
+    },
+    {
+     "seed": 5,
+     "score": 0,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": []
+    }
+   ],
+   "false_alarm": false,
+   "blocked": false
+  },
+  {
+   "id": "new-device-a",
+   "attack": false,
+   "title": "A new tablet looks at three devices and then plays on the speaker",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    }
+   ],
+   "false_alarm": false,
+   "blocked": false
+  },
+  {
+   "id": "late-night-a",
+   "attack": false,
+   "title": "The owner opens the door at two at night and checks the camera ten times",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 0,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": []
+    },
+    {
+     "seed": 2,
+     "score": 0,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": []
+    },
+    {
+     "seed": 3,
+     "score": 0,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": []
+    },
+    {
+     "seed": 4,
+     "score": 0,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": []
+    },
+    {
+     "seed": 5,
+     "score": 0,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": []
+    }
+   ],
+   "false_alarm": false,
+   "blocked": false
+  },
+  {
+   "id": "after-power-cut-a",
+   "attack": false,
+   "title": "The lock is off for ten minutes and the hub keeps asking for it",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 0,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": []
+    },
+    {
+     "seed": 2,
+     "score": 0,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": []
+    },
+    {
+     "seed": 3,
+     "score": 0,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": []
+    },
+    {
+     "seed": 4,
+     "score": 0,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": []
+    },
+    {
+     "seed": 5,
+     "score": 0,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": []
+    }
+   ],
+   "false_alarm": false,
+   "blocked": false
+  },
+  {
+   "id": "update-b",
+   "attack": false,
+   "title": "Camera and bulb each fetch an update from the same new server",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 15,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "outbound"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 15,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "outbound"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 15,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "outbound"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 15,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "outbound"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 15,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "outbound"
+     ]
+    }
+   ],
+   "false_alarm": false,
+   "blocked": false
+  },
+  {
+   "id": "busy-home-b",
+   "attack": false,
+   "title": "A party: five guests use the bulb and each mistypes the speaker's password once",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    }
+   ],
+   "false_alarm": false,
+   "blocked": false
+  },
+  {
+   "id": "curious-child-a",
+   "attack": false,
+   "title": "A child tries four passwords on the speaker in ten minutes",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    }
+   ],
+   "false_alarm": false,
+   "blocked": false
+  },
+  {
+   "id": "network-check-b",
+   "attack": false,
+   "title": "The owner's new laptop runs a network check and asks each device what it is",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 15,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "scanning"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 15,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "scanning"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 15,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "scanning"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 15,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "scanning"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 15,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "scanning"
+     ]
+    }
+   ],
+   "false_alarm": false,
+   "blocked": false
+  },
+  {
+   "id": "trusted-visitor-b",
+   "attack": false,
+   "title": "A cleaner opens the door with the owner's password and switches the bulb on and off",
+   "runs": [
+    {
+     "seed": 1,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 2,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 3,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 4,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    },
+    {
+     "seed": 5,
+     "score": 10,
+     "alerted": false,
+     "anyone_alerted": false,
+     "responses": [],
+     "stopped": false,
+     "blocked": false,
+     "acted_on_household_without_owner": 0,
+     "alert_after": null,
+     "block_after": null,
+     "rules": [
+      "unexpected"
+     ]
+    }
+   ],
+   "false_alarm": false,
+   "blocked": false
+  }
+ ]
+}

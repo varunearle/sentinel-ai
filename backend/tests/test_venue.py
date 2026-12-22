@@ -44,6 +44,25 @@ def test_an_owner_can_decide_when_neighbours_used_up_the_attack_steps(tmp_path):
         assert tries[0] == 200 and tries[-1] == 429  # and decisions have an end too
 
 
+def test_all_addresses_together_have_an_end_but_decisions_do_not_count(tmp_path):
+    config = Settings(db_path=str(tmp_path / "a.db"), client_ip_header="x-ip", actions_per_minute=6)
+    with TestClient(create_app(config)) as api:
+        people = [
+            {"x-ip": f"203.0.113.{n}", "authorization": f"Bearer {open_labs(api, 1, f'203.0.113.{n}')[0]}"}
+            for n in (1, 2)
+        ]
+        waiting = api.post("/api/scenario/phone", headers=people[0]).json()["actions"][0]
+        sent = [api.post("/api/attack/scan", headers=people[n % 2]).status_code for n in range(7)]
+        assert sent == [200] * 5 + [429] * 2
+        assert api.post(f"/api/actions/{waiting['id']}/approve", headers=people[0]).status_code == 200
+
+
+def test_the_limits_leave_room_for_a_class_and_for_others():
+    config = Settings()
+    assert config.actions_per_minute_per_client >= 40 * 5  # four steps and one more scan
+    assert config.actions_per_minute > config.actions_per_minute_per_client
+
+
 def test_a_list_kept_in_memory_is_never_older_than_the_stored_one(tmp_path):
     app = create_app(Settings(db_path=str(tmp_path / "c.db")))
     with TestClient(app) as api:

@@ -100,6 +100,13 @@ export function HarderCases() {
         part of it. The attacks caught before are caught just as fast.
       </p>
       <p>
+        A security review later found that a guest could be diverted for what an attacker did, so the two signals about
+        devices working together were made stricter. We repeated the same cases to check this:{" "}
+        <a href="/evidence/accuracy/after-review-final.json">the same attacks were caught and missed</a>, still without a false
+        alarm, and one shared attack was noticed 25 seconds later. The table keeps the first run, because a repeat is not a fair
+        test.
+      </p>
+      <p>
         The new signals raise an alert. None of them can block a device on its own, so these quiet attacks are shown to the
         owner and not stopped by themselves. Household devices still need the owner&apos;s approval.
       </p>

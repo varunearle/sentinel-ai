@@ -1,6 +1,7 @@
 import type { Action, Decision, LabState } from "@/lib/api";
 import { nameOf } from "@/lib/describe";
 import { inForce, isPending, target } from "@/lib/story";
+import { useSettled } from "@/lib/useSettled";
 
 type Props = {
   lab: LabState;
@@ -31,6 +32,13 @@ export function Decisions({ lab, busy, blocked, now, onDecide }: Props) {
     ...active.map((a) => `${nameOf(a.source_ip, lab.home)} is ${a.kind === "block" ? "blocked" : "diverted"}.`),
   ].join(" ");
   const off = busy !== null || blocked;
+  const settled = useSettled([...pending, ...active].map((a) => `${a.id} ${a.status}`).join());
+  // Not "disabled" while it settles, so somebody using the keyboard keeps their place.
+  const press = (id: string, decision: Decision) => ({
+    disabled: off,
+    "aria-disabled": !settled || undefined,
+    onClick: () => settled && onDecide(id, decision),
+  });
   return (
     <section
       className={`panel decisions ${pending.length > 0 ? "waiting-owner" : active.length === 0 ? "nothing" : ""}`}
@@ -55,10 +63,10 @@ export function Decisions({ lab, busy, blocked, now, onDecide }: Props) {
               Score {action.score}. Household devices need your approval.
             </p>
             <span className="choices">
-              <button type="button" className="primary" disabled={off} onClick={() => onDecide(action.id, "approve")}>
+              <button type="button" className="primary" {...press(action.id, "approve")}>
                 Approve
               </button>
-              <button type="button" disabled={off} onClick={() => onDecide(action.id, "reject")}>
+              <button type="button" {...press(action.id, "reject")}>
                 Reject
               </button>
             </span>
@@ -72,7 +80,7 @@ export function Decisions({ lab, busy, blocked, now, onDecide }: Props) {
               </strong>{" "}
               {action.kind === "block" ? timeLeft(action, now) : "Camera requests go to the fake camera."} {tested(action)}
             </p>
-            <button type="button" disabled={off} onClick={() => onDecide(action.id, "undo")}>
+            <button type="button" {...press(action.id, "undo")}>
               Undo {action.kind === "block" ? "block" : "diversion"}
             </button>
           </li>

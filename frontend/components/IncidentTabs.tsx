@@ -3,6 +3,7 @@ import { addressName, clockTime } from "@/lib/describe";
 import { EventLinks } from "./EventLinks";
 import { Investigation } from "./Investigation";
 import { Response } from "./Response";
+import { useSettled } from "@/lib/useSettled";
 
 // The Investigation and Score tabs. Both list the worst incident first.
 
@@ -67,6 +68,7 @@ type InvestigationProps = {
 
 export function InvestigationTab({ lab, busy, onDecide, onInvestigate, onEvent }: InvestigationProps) {
   const { home } = lab;
+  const settled = useSettled([...lab.incidents.map((i) => i.number), ...lab.actions.map((x) => `${x.id} ${x.status}`)].join());
   return (
     <>
       <p className="muted">
@@ -94,7 +96,7 @@ export function InvestigationTab({ lab, busy, onDecide, onInvestigate, onEvent }
             ) : (
               <p className="muted">No report. SENTINEL investigates from a score of 25.</p>
             )}
-            <Response actions={actions} home={home} busy={busy} onDecide={onDecide} onEvent={onEvent} />
+            <Response actions={actions} home={home} busy={busy} settled={settled} onDecide={onDecide} onEvent={onEvent} />
           </article>
         );
       })}

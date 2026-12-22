@@ -26,7 +26,7 @@ GUESSED_DEVICES = 3
 HOUR = 3600
 SLOW_ADDRESSES, SLOW_FAILED_LOGINS, SLOW_UPLOADS = 20, 8, 5
 SLOW_SCAN_MINUTES, SLOW_LOGIN_MINUTES, SLOW_UPLOAD_MINUTES = 5, 4, 5
-TEAM_SECONDS, TEAM_MEMBER_ADDRESSES, TEAM_MEMBER_LOGINS = 600, 3, 2
+TEAM_SECONDS, TEAM_MEMBER_ADDRESSES, TEAM_MEMBER_LOGINS = 600, 5, 3
 TEAM_EVENTS_KEPT = 400
 TOKEN_MINIMUM_SCORE = 80
 
@@ -63,8 +63,8 @@ RULES = (
         "shared_scan",
         "Shared network scanning",
         25,
-        f"Unknown devices together probed {SLOW_ADDRESSES} or more addresses within"
-        f" {TEAM_SECONDS // 60} minutes. Replaces the points for scanning.",
+        f"Unknown devices that share the work together probed {SLOW_ADDRESSES} or more addresses"
+        f" within {TEAM_SECONDS // 60} minutes. Replaces the points for scanning.",
     ),
     Rule(
         "slow_guessing",
@@ -78,7 +78,8 @@ RULES = (
         "shared_guessing",
         "Shared password guessing",
         25,
-        f"Unknown devices together had {SLOW_FAILED_LOGINS} or more logins rejected by one device"
+        f"Unknown devices that share the work together had {SLOW_FAILED_LOGINS} or more logins"
+        f" rejected by one device"
         f" within {TEAM_SECONDS // 60} minutes. Replaces the points for login failures.",
     ),
     Rule(
@@ -228,12 +229,18 @@ class Detector:
         return True
 
     def _look_for_team(self, kind: str, event: Event) -> None:
-        """Mark unknown devices that together do what one alone would be noticed for."""
+        """Mark unknown devices that together do what one alone would be noticed for.
+
+        Two rules keep an innocent guest out of it. Everyone must do a fair part, and
+        without the busiest one the others must still have done half of what is needed.
+        """
         recent = self._strangers[kind]
         recent.append(event)
         since = _seconds(event) - TEAM_SECONDS
         while _seconds(recent[0]) < since:
             recent.popleft()
+        if all(e.src_ip == event.src_ip for e in recent):
+            return
         done: dict[str, set[Any]] = defaultdict(set)
         for e in recent:
             if kind == "scanning":
@@ -246,7 +253,11 @@ class Detector:
             else (TEAM_MEMBER_LOGINS, SLOW_FAILED_LOGINS)
         )
         team = {ip: what for ip, what in done.items() if len(what) >= each}
-        if event.src_ip not in team or len(team) < 2 or len(set().union(*team.values())) < together:
+        if event.src_ip not in team or len(team) < 2:
+            return
+        busiest = max(team, key=lambda ip: len(team[ip]))
+        others = set().union(*(what for ip, what in team.items() if ip != busiest))
+        if len(others) < together / 2 or len(others | team[busiest]) < together:
             return
         for ip in team:
             self._shared[kind, ip] = event.seq
@@ -581,6 +592,8 @@ def _first_per(events: list[Event]) -> list[Event]:
 
 def _slowly(events: list[Event], needed: int, minutes: int) -> bool:
     """Whether some hour holds `needed` events that fall in enough separate minutes."""
+    if len(events) < needed or _seconds(events[-1]) - _seconds(events[0]) < (minutes - 2) * 60:
+        return False  # too few, or too close together to fall in that many minutes
     window: deque[float] = deque()
     for event in events:
         window.append(_seconds(event))
@@ -602,6 +615,8 @@ def _repeated(events: list[Event]) -> tuple[list[Event], list[Event]]:
 
 def _within(events: list[Event], key: Callable[[Event], Any], needed: int, seconds: float) -> bool:
     """Whether `needed` different keys appear inside any window of `seconds`."""
+    if len(events) < needed:
+        return False
     window: deque[tuple[float, Any]] = deque()
     for event in events:
         now = _seconds(event)

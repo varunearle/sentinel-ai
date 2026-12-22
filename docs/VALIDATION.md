@@ -189,6 +189,26 @@ IoT-23, a public research dataset (CC BY 4.0), nine text logs, 806 cases of 10 m
 Only the scan limits could be tested, see the Results page. Repeat with `python -m accuracy.evaluate after --half tuning
 --try` and `python -I accuracy/iot23.py FOLDER` in `backend`. Files are in `backend/accuracy`.
 
+## Security review of v2.0 and v2.1 (branch v2.1, not released)
+
+Two read-only reviews by AI agents, one of the server and one of the website, of everything since v1.0.1. The two main
+findings were reproduced before they were fixed.
+
+| Finding | Fix | Check |
+| --- | --- | --- |
+| 3D view: a decision button could move under the pointer, so a click on Approve could undo the attacker's diversion | Buttons ignore clicks for 0.8 s after the list changes, also in the Investigation tab | Browser test in 3D and 2D that clicks at that moment |
+| A guest beside an active attacker could be diverted as its partner | The shared signals need a fair part from everyone, and half of the work without the busiest device | Test with that guest, fails on the old rules |
+| Full screen hid the "Controlled simulation" label | The label is shown in full screen | Browser test |
+| No limit on actions of all visitors together | 300 a minute for everybody, 200 for one address. Decisions are counted apart | Two server tests |
+| No licence notices for included software | Added to the Terms page | Read |
+| Two labels in the Hardware tab could sound like real devices | Reworded | Read |
+
+The rules changed after the final test had been run, so the harder cases were repeated as a check, not as a new fair
+test: 6 of 10 caught, the same 4 missed, no false alarms. One shared attack is noticed 25 s later (200 s instead of
+175 s), which moves the median from 92.5 s to 105 s. The tuning half is identical. Files: `after-review-*.json`.
+
+Not checked: the live site's settings, known vulnerabilities of the Python packages, and load on the hosted server.
+
 ## Bigger 3D home (branch v2.1, not released)
 
 Share of the window covered by the 3D scene, also during the guided demo, and drawing speed while turning the house.

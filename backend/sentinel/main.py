@@ -203,6 +203,7 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         limit_or_refuse(
             request, f"actions-from:{lab.client}", config.actions_per_minute_per_client
         )
+        limit_or_refuse(request, "actions", config.actions_per_minute)
 
     @app.post("/api/attack/{step}")
     async def attack(

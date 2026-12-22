@@ -86,6 +86,8 @@ export function Lab() {
           </p>
           <p className="detected">{story.detected}</p>
           <div className="link-state" role="status">
+            {/* The page's own banner is not part of the full screen view. */}
+            <span className="only-full">Controlled simulation. No real devices.</span>
             {live ? (
               <span className="on">Connected, live</span>
             ) : (

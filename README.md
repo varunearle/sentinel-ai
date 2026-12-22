@@ -145,9 +145,9 @@ The house, its rooms and its camera views were designed and written by
 | Fake key used | at least 80 in total | a honeytoken is presented anywhere |
 | Decoy contact | 25 | a login or file request reaches the decoy |
 | Slow network scanning | 25 | 20 addresses are tried within an hour, in 5 separate minutes |
-| Shared network scanning | 25 | unknown devices together try 20 addresses within 10 minutes |
+| Shared network scanning | 25 | unknown devices that share the work together try 20 addresses within 10 minutes |
 | Slow password guessing | 25 | 8 logins are refused within an hour, in 4 separate minutes, on devices it does not normally use |
-| Shared password guessing | 25 | one device refuses 8 logins from several unknown devices within 10 minutes |
+| Shared password guessing | 25 | one device refuses 8 logins from unknown devices that share the work within 10 minutes |
 | Repeated contact with an unknown server | 25 | the same server is contacted in 5 separate minutes within an hour |
 | Stored files opened | 15 | files on a real device are opened by a source that has not touched the decoy |
 | Network scanning | 15 | 10 addresses are tried within 60 seconds |
