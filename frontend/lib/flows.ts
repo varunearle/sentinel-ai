@@ -18,6 +18,7 @@ export type Flow = {
 export const LIVE_MS = 9000;
 /** One attack step takes a few milliseconds on the server. */
 const BURST_MS = 1000;
+const ALERT_FROM = 25;
 
 type Lab = Pick<LabState, "home" | "incidents">;
 
@@ -39,10 +40,20 @@ export function incidentOf(event: GatewayEvent, incidents: LabState["incidents"]
   return found?.number ?? null;
 }
 
+/** No rule counts this request, but the same device raised an alert in the same step. */
+const inAlertBurst = (event: GatewayEvent, incidents: LabState["incidents"]) =>
+  incidents.some(
+    (incident) =>
+      incident.score >= ALERT_FROM &&
+      incident.timeline.some(
+        (t) => t.src_ip === event.src_ip && Math.abs(Date.parse(event.ts) - Date.parse(t.ts)) <= BURST_MS,
+      ),
+  );
+
 export function kindOf(event: GatewayEvent, incidents: LabState["incidents"]): FlowKind {
   if (event.decision === "block") return "blocked";
   if (event.decision === "divert") return "diverted";
-  return incidentOf(event, incidents) === null ? "normal" : "suspicious";
+  return incidentOf(event, incidents) !== null || inAlertBurst(event, incidents) ? "suspicious" : "normal";
 }
 
 export function flowsFrom(events: GatewayEvent[], lab: Lab): Flow[] {

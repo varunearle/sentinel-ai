@@ -58,6 +58,9 @@ test("the full attack is shown step by step and blocked", async ({ page }) => {
   await step(page, 2).click();
   await expect(story(page)).toContainText("logged in to the fake camera (decoy) with a default password");
   await expect(decisions(page).getByRole("button", { name: "Undo diversion" })).toBeVisible();
+  // The bulb asks for no password, so no rule counts that try. It is still the attacker's.
+  await expect(page.locator('[data-flow="attacker>bulb:suspicious"]')).toBeVisible();
+  await expect(page.locator('[data-flow^="attacker>"][data-flow$=":normal"]')).toHaveCount(0);
   await page.waitForTimeout(1200);
   await step(page, 3).click();
   await expect(story(page)).toContainText("took a fake key (honeytoken)");
