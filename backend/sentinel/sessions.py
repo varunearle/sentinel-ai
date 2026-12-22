@@ -83,6 +83,7 @@ class World:
         self.detector = Detector(expectations_for(self.home), self.home.honeytokens)
         self.home.gateway.on_event = self.detector.observe
         self.attacker = Attacker(self.home.link("attacker"))
+        self.token_events: set[int] = set()  # events the token list links to
 
 
 @dataclass
@@ -250,10 +251,13 @@ class LabManager:
         detector = lab.world.detector
         if detector.update():
             self._store.save_incidents(lab.id, detector.reports())
-        self._store.save_honeytokens(
-            lab.id, [(t.sha256, _token_row(t)) for t in lab.home.honeytokens.take_changed()]
-        )
-        self._store.add_events(lab.id, events, detector.cited_events())
+        if changed := lab.home.honeytokens.take_changed():
+            self._store.save_honeytokens(lab.id, [(t.sha256, _token_row(t)) for t in changed])
+            lab.world.token_events = {
+                seq for t in self._store.honeytokens(lab.id) for seq in (t["event"], *t["uses"])
+            }
+        cited = detector.cited_events() | lab.world.token_events
+        self._store.add_events(lab.id, events, cited)
         return len(events)
 
     def event(self, lab: Lab, seq: int) -> dict[str, Any] | None:

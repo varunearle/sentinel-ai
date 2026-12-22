@@ -48,6 +48,8 @@ def device_handler(
             if not allowed(request):
                 return Response(401, {}, server)
             return Response(200, actions[request.path](), server)
+        if request.path.startswith("/files/") and login and not allowed(request):
+            return Response(401, {}, server)
         return Response(404, {}, server)
 
     return handle

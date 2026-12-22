@@ -2,7 +2,15 @@ import type { Device, Honeytoken, Incident } from "@/lib/api";
 import { addressName, clockTime } from "@/lib/describe";
 import { EventLinks } from "./EventLinks";
 
+const MAX_LISTED = 20; // the server sends no more than this
+
 type OnEvent = (seq: number) => void;
+
+function sourceName(ip: string, devices: Device[]): string {
+  const device = devices.find((d) => d.ip === ip);
+  if (!device) return `${ip}, a device no scan has found yet`;
+  return `${addressName(ip, devices)}${device.registered ? "" : ", not registered by the owner"}`;
+}
 
 function IncidentEntry({ incident, devices, onEvent }: { incident: Incident; devices: Device[]; onEvent: OnEvent }) {
   const raised = incident.score > incident.added_points;
@@ -17,7 +25,7 @@ function IncidentEntry({ incident, devices, onEvent }: { incident: Incident; dev
         </p>
       </header>
       <p>
-        From {incident.sources.map((ip) => addressName(ip, devices)).join(" and ")}. Started{" "}
+        From {incident.sources.map((ip) => sourceName(ip, devices)).join(" and ")}. Started{" "}
         {clockTime(incident.opened_at)}, last activity {clockTime(incident.updated_at)}.
       </p>
 
@@ -35,7 +43,7 @@ function IncidentEntry({ incident, devices, onEvent }: { incident: Incident; dev
         ))}
       </ol>
       {incident.timeline_omitted > 0 && (
-        <p className="muted">{incident.timeline_omitted} repeated steps in the middle are not shown.</p>
+        <p className="muted">At least {incident.timeline_omitted} steps in the middle are not shown.</p>
       )}
 
       <h4>How the score was reached</h4>
@@ -74,6 +82,7 @@ function Tokens({ tokens, devices, onEvent }: { tokens: Honeytoken[]; devices: D
   return (
     <>
       <h3>Honeytokens</h3>
+      {tokens.length >= MAX_LISTED && <p className="muted">Showing {MAX_LISTED}, used ones first.</p>}
       {tokens.length === 0 ? (
         <p className="muted">None handed out. The decoy makes a new one each time its backup file is opened.</p>
       ) : (

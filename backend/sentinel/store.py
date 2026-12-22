@@ -80,6 +80,7 @@ honeytokens_table = Table(
     Column("lab_id", String, primary_key=True),
     Column("number", Integer, primary_key=True),
     Column("sha256", String, nullable=False),
+    Column("used", Boolean, nullable=False),
     Column("data", JSON, nullable=False),
 )
 ALL_TABLES = (events_table, devices_table, scans_table, incidents_table, honeytokens_table)
@@ -176,7 +177,13 @@ class Store:
     ) -> None:
         """Add or update. Each entry is a fingerprint and what the owner may see."""
         rows = [
-            {"lab_id": lab_id, "number": data["number"], "sha256": sha256, "data": data}
+            {
+                "lab_id": lab_id,
+                "number": data["number"],
+                "sha256": sha256,
+                "used": bool(data["uses"]),
+                "data": data,
+            }
             for sha256, data in tokens
         ]
         if rows:
@@ -184,8 +191,16 @@ class Store:
                 db.execute(insert(honeytokens_table).prefix_with("OR REPLACE"), rows)
 
     def honeytokens(self, lab_id: str) -> list[dict[str, Any]]:
-        """The newest ones, oldest first."""
-        return self._numbered(honeytokens_table, lab_id)
+        """Used ones, then the newest unused ones up to the limit. Oldest first."""
+        table = honeytokens_table
+        query = (
+            select(table.c.data)
+            .where(table.c.lab_id == lab_id)
+            .order_by(table.c.used.desc(), table.c.number.desc())
+            .limit(MAX_NUMBERED_ROWS)
+        )
+        with self._engine.connect() as db:
+            return sorted(db.execute(query).scalars(), key=lambda t: t["number"])
 
     def _replace(self, table: Table, lab_id: str, rows: list[dict[str, Any]]) -> None:
         with self._engine.begin() as db:

@@ -1,11 +1,11 @@
 # SENTINEL AI
 
-A simulated smart home that is scanned for devices and security problems. Built for PS-CYBER-01.
+A simulated smart home that finds its weak devices and catches attackers with a decoy camera. Built for PS-CYBER-01.
 
 **Everything here is a controlled simulation.** Devices, firmware versions and passwords are invented. Nothing
 connects to a real device.
 
-## What works now (Checkpoint 1)
+## What works now (Checkpoints 1 and 2)
 
 - **Simulated home:** camera, lock, bulb, speaker, hub, owner's phone, and a guest phone that can join.
 - **Gateway:** the only path between devices. It stamps the real source address and records every request in SQLite.
@@ -15,10 +15,39 @@ connects to a real device.
   linked to stored events, a fix and an OWASP IoT Top 10 (2018) category.
 - **Separate labs:** one per visitor, with reset, expiry, session limits and rate limits.
 
-Not built yet: decoy, honeytoken, attack detection, risk score, blocking, AI investigation, attacker console.
+- **Decoy camera:** answers like the real camera and holds nothing real. The owner's page labels it. Its answers do not.
+- **Honeytoken:** a made-up lock token, new each time the decoy's backup file is opened. It opens nothing. The server
+  keeps its hash, who took it, when, and each use. The plain value stays only in what the attacker saw.
+- **Attacker console:** four fixed steps through the gateway: scan, try default passwords, open files, use the token.
+  The attacker code cannot import the home or the decoy, and a test enforces that.
+- **Detection:** six rules, each linked to stored events. Everything one source does becomes one incident with a
+  timeline. If a second device uses a stolen token, both belong to the same incident.
+- **False alarm test:** a guest uses the bulb and mistypes a password twice, which scores 10 of 100.
+
+Not built yet: blocking, diversion to the decoy, AI investigation.
+
+## Risk score
+
+| Signal | Points | Counts when |
+| --- | --- | --- |
+| Honeytoken reuse | at least 80 in total | a honeytoken is presented anywhere |
+| Decoy contact | 25 | a login or file request reaches the decoy |
+| Network scanning | 15 | 10 addresses are probed within 60 seconds |
+| Repeated login failures | 15 | 5 logins are rejected within 120 seconds |
+| Unusual outbound traffic | 15 | a device contacts an internet server it does not normally use |
+| Unexpected device traffic | 10 | two devices talk that normally do not |
+
+Bands: 0 to 24 monitor, 25 to 49 alert, 50 to 74 high, 75 to 100 critical. Each event counts for one signal only.
+The weights and thresholds are design choices, not validated values.
+
+`Gateway.policy` sees every request before delivery. It allows everything today. Checkpoint 3 plugs in there.
 
 ## Limits to be honest about
 
+- The detection has been tested only against the scripted attack, guest visit and outbound request. There is no
+  measured accuracy on real traffic.
+- "Normal" traffic is a fixed list for this home, not learned.
+- A slow attacker who stays under the thresholds and never touches the decoy scores low.
 - The network is in memory. "Encrypted" means the simulated service requires TLS; no real TLS handshake happens.
 - All identity clues come from the device itself, so "high confidence" means they agree, not that they are proven.
 - Labs live in memory in one process. A restart ends every lab, and the page then starts a new one.

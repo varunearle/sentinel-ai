@@ -161,7 +161,8 @@ def test_decoy_answers_like_the_real_camera_and_never_gives_itself_away():
     ):
         assert ask("camera", request) == ask("decoy_camera", request)
 
-    assert ask("decoy_camera", Request("GET", BAIT))[0] == 401
+    for path in (BAIT, "/files/other.txt"):
+        assert ask("camera", Request("GET", path)) == ask("decoy_camera", Request("GET", path))
     for path in ("/files", BAIT, "/info"):
         said = str(ask("decoy_camera", Request("GET", path, *CAMERA_LOGIN))).lower()
         assert not re.search("decoy|honey|sentinel|fake|bait|trap", said)
@@ -308,6 +309,27 @@ def test_unplugged_devices_during_an_attack(api):
     for key in ("camera", "decoy_camera", "lock"):
         api.post(f"/api/home/{key}/connection", json={"connected": False}, headers=visitor)
     assert attack(api, visitor, "files", "token")["honeytokens"] == []
+
+
+def test_requests_that_never_arrive_are_not_contact(api):
+    visitor = start(api)
+    attack(api, visitor, "scan")
+    for key in ("decoy_camera", "camera", "lock", "hub", "speaker", "bulb"):
+        api.post(f"/api/home/{key}/connection", json={"connected": False}, headers=visitor)
+    (incident,) = attack(api, visitor, "password")["incidents"]
+    assert points(incident) == {"scanning": 15}
+    assert len(scenario(api, visitor, "guest")["incidents"]) == 1
+
+
+def test_used_token_stays_listed_with_its_evidence(api, monkeypatch):
+    monkeypatch.setattr("sentinel.store.MAX_EVENTS_PER_LAB", 50)
+    visitor = start(api)
+    attack(api, visitor, *STEPS)
+    tokens = attack(api, visitor, *["files"] * 25)["honeytokens"]
+    assert len(tokens) == 20
+    assert [t["number"] for t in tokens if t["uses"]] == [1]
+    for seq in (s for t in tokens for s in (t["event"], *t["uses"])):
+        assert api.get(f"/api/events/{seq}", headers=visitor).status_code == 200
 
 
 def test_reset_during_an_attack_starts_clean(api, app):

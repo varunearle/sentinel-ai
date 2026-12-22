@@ -31,7 +31,7 @@ class Settings:
     full_reads_per_minute_per_client: int = 200
     # Attacker steps and scenarios.
     actions_per_minute_per_lab: int = 20
-    actions_per_minute_per_client: int = 120
+    actions_per_minute_per_client: int = 300
 
     traffic_every_seconds: float = 4.0
 

@@ -92,6 +92,8 @@ def decoy_camera_handler(tokens: Honeytokens) -> Callable[[Request], Response]:
             if request.path == BAIT_PATH:
                 return Response(200, {"text": _backup_file(tokens, request)}, server)
             return Response(200, pages[request.path], server)
+        if request.path.startswith("/files/") and not allowed:
+            return Response(401, {}, server)
         return Response(404, {}, server)
 
     return handle

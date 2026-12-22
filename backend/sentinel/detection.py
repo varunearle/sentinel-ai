@@ -145,10 +145,13 @@ class Detector:
         if self._tokens.find(event.token_sha256):
             return "token_reuse"
         is_probe = event.protocol != "http" or event.path == "/info"
-        if event.dst_ip in self._normal.decoys and not is_probe:
-            return "decoy_contact"
         if not is_inside(event.dst_ip):
             return None if self._normal.is_normal(event) else "outbound"
+        if event.outcome != "answered" and not is_probe:
+            # It never arrived, so nothing was contacted. Trying is still a probe.
+            return None if self._normal.is_normal(event) else "scanning"
+        if event.dst_ip in self._normal.decoys and not is_probe:
+            return "decoy_contact"
         if event.auth == "rejected":
             return "failed_logins"
         if is_probe:
@@ -214,7 +217,11 @@ class Detector:
             else:
                 # Too few to be a pattern, but still odd between these devices.
                 unexpected += [
-                    e for e in kinds[kind] if e.protocol != "ping" and not self._normal.is_normal(e)
+                    e
+                    for e in kinds[kind]
+                    if e.protocol != "ping"
+                    and e.outcome == "answered"
+                    and not self._normal.is_normal(e)
                 ]
         signals["unexpected"] = sorted(unexpected, key=lambda e: e.seq)
         return {k: events for k, events in signals.items() if events}
@@ -292,14 +299,16 @@ class Detector:
             taken = [t.number for e in events if (t := self._tokens.issued_in(e.seq))]
             if taken:
                 return f"Opened {first.path} and took honeytoken {', '.join(map(str, taken))}"
-            if first.path == "/login":
-                return f"Default login on the decoy, {result}"
-        return f"{first.method or first.protocol} {first.path or ''}".strip()
+        if first.path == "/login":
+            return f"Login {result}"
+        if first.path is None:
+            return "Connection attempt"
+        return f"Requested {first.path}, {first.status or 'no answer'}"
 
 
 def _score_input(rule: Rule, events: list[Event], case: Case) -> dict[str, Any]:
-    # Unexpected traffic borrows events from other kinds, so count those directly.
-    total = len(events) if rule.id == "unexpected" else case.totals[rule.id]
+    # Older events may have been dropped, and unexpected traffic borrows from other kinds.
+    total = len(events) + case.totals[rule.id] - len(case.kinds[rule.id])
     return {
         "rule": rule.id,
         "title": rule.title,
