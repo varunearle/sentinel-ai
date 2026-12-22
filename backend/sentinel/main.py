@@ -1,0 +1,198 @@
+"""The HTTP API. One process, one port."""
+
+import asyncio
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Annotated, Any
+
+from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from .config import Settings, settings_from_env
+from .network import SOURCE_TYPE
+from .sessions import Lab, LabManager, LabsFull, RateLimiter
+from .store import Store
+
+log = logging.getLogger("sentinel")
+MAX_BODY_BYTES = 2048
+
+
+class Connection(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    connected: bool
+
+
+def problem(status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(status, {"code": code, "message": message})
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    config = settings or settings_from_env()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        store = Store(config.db_path)
+        app.state.labs = LabManager(config, store)
+        app.state.limiter = RateLimiter(asyncio.get_running_loop().time)
+        traffic = asyncio.create_task(_run_traffic(app, config))
+        yield
+        traffic.cancel()
+        await asyncio.gather(traffic, return_exceptions=True)
+        store.close()
+
+    app = FastAPI(
+        title="SENTINEL AI", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
+    )
+    app.state.config = config
+    _add_error_handlers(app)
+    _add_middleware(app, config)
+    _add_routes(app, config)
+    return app
+
+
+async def _run_traffic(app: FastAPI, config: Settings) -> None:
+    while True:
+        await asyncio.sleep(config.traffic_every_seconds)
+        try:
+            app.state.labs.remove_expired()
+            app.state.labs.run_traffic()
+            app.state.limiter.forget_old()
+        except Exception:
+            log.exception("background traffic step failed")
+
+
+# Request checks
+
+
+def client_address(request: Request) -> str:
+    header = request.app.state.config.client_ip_header
+    forwarded = request.headers.get(header, "").strip()[:64] if header else ""
+    return forwarded or (request.client.host if request.client else "unknown")
+
+
+async def limited_client(request: Request) -> str:
+    client = client_address(request)
+    limit = request.app.state.config.requests_per_minute_per_client
+    if not request.app.state.limiter.allow(f"client:{client}", limit):
+        raise problem(429, "too_many_requests", "Too many requests. Wait a minute and try again.")
+    return client
+
+
+def read_token(request: Request) -> str:
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    return token if scheme.lower() == "bearer" and len(token) <= 100 else ""
+
+
+async def current_lab(request: Request, _client: Annotated[str, Depends(limited_client)]) -> Lab:
+    lab = request.app.state.labs.get(read_token(request))
+    if lab is None:
+        raise problem(401, "session_ended", "This lab session has ended. Start a new one.")
+    limit = request.app.state.config.requests_per_minute_per_lab
+    if not request.app.state.limiter.allow(f"lab:{lab.id}", limit):
+        raise problem(429, "too_many_requests", "Too many requests. Wait a minute and try again.")
+    return lab
+
+
+Client = Annotated[str, Depends(limited_client)]
+CurrentLab = Annotated[Lab, Depends(current_lab)]
+After = Annotated[int, Query(ge=0, le=10_000_000)]
+
+
+def _add_routes(app: FastAPI, config: Settings) -> None:
+    @app.get("/api/health")
+    async def health() -> dict[str, Any]:
+        return {"status": "ok", "source_type": SOURCE_TYPE}
+
+    @app.post("/api/session", status_code=201)
+    async def create_session(client: Client) -> dict[str, Any]:
+        if not app.state.limiter.allow(f"new:{client}", config.new_labs_per_minute):
+            raise problem(429, "too_many_requests", "Too many new labs. Wait a minute.")
+        try:
+            token, lab = app.state.labs.create(client)
+        except LabsFull:
+            raise problem(503, "labs_full", "All labs are in use. Try again shortly.") from None
+        return {"token": token, "state": app.state.labs.state(lab, 0)}
+
+    @app.delete("/api/session", status_code=204)
+    async def end_session(request: Request, _lab: CurrentLab) -> None:
+        app.state.labs.delete(read_token(request))
+
+    @app.post("/api/session/reset")
+    async def reset_session(lab: CurrentLab) -> dict[str, Any]:
+        app.state.labs.reset(lab)
+        return app.state.labs.state(lab, 0)
+
+    @app.get("/api/state")
+    async def read_state(lab: CurrentLab, after: After = 0) -> dict[str, Any]:
+        return app.state.labs.state(lab, after)
+
+    @app.get("/api/events/{seq}")
+    async def read_event(
+        lab: CurrentLab, seq: Annotated[int, Path(ge=1, le=10_000_000)]
+    ) -> dict[str, Any]:
+        event = app.state.labs.event(lab, seq)
+        if event is None:
+            raise problem(404, "not_found", "That event is not in this lab.")
+        return event
+
+    @app.post("/api/scan")
+    async def scan(lab: CurrentLab, after: After = 0) -> dict[str, Any]:
+        if not app.state.limiter.allow(f"scan:{lab.id}", config.scans_per_minute_per_lab):
+            raise problem(429, "too_many_scans", "Too many scans. Wait a minute and try again.")
+        app.state.labs.scan(lab)
+        return app.state.labs.state(lab, after)
+
+    @app.post("/api/home/{key}/connection")
+    async def set_connection(
+        lab: CurrentLab,
+        key: Annotated[str, Path(max_length=30)],
+        body: Connection,
+        after: After = 0,
+    ) -> dict[str, Any]:
+        if key not in lab.home.hosts:
+            raise problem(404, "not_found", "There is no such device in this home.")
+        app.state.labs.set_connected(lab, key, body.connected)
+        return app.state.labs.state(lab, after)
+
+
+def _add_middleware(app: FastAPI, config: Settings) -> None:
+    @app.middleware("http")
+    async def guard(request: Request, call_next: Any) -> Any:
+        length = request.headers.get("content-length", "0")
+        too_big = not length.isdecimal() or int(length) > MAX_BODY_BYTES
+        if too_big or "transfer-encoding" in request.headers:
+            return _error(413, "too_large", "The request is too large.")
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    # Added last, so it wraps everything and errors carry CORS headers too.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(config.allowed_origins),
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=["Authorization", "Content-Type"],
+        max_age=600,
+    )
+
+
+def _error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse({"error": {"code": code, "message": message}}, status)
+
+
+def _add_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        if isinstance(exc.detail, dict):
+            return _error(exc.status_code, exc.detail["code"], exc.detail["message"])
+        return _error(exc.status_code, "http_error", str(exc.detail))
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(_request: Request, _exc: RequestValidationError) -> JSONResponse:
+        return _error(422, "invalid_request", "The request is not valid.")
