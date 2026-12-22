@@ -17,3 +17,6 @@ services:
       # Render asks for this. Use the exact Vercel address, with no path.
       - key: ALLOWED_ORIGINS
         sync: false
+      # Optional. Without a key, fixed rules write the investigations. Never put the key in this file.
+      - key: ANTHROPIC_API_KEY
+        sync: false

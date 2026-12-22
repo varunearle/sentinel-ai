@@ -230,7 +230,8 @@ class LabManager:
         try:
             step(action_id)
         finally:
-            self._save_events(lab)
+            # A rejection makes no event, but the reports still have to follow it.
+            self._save_events(lab, decided=True)
 
     def investigate(self, lab: Lab, incident: int) -> bool:
         found = self._desk.ask_again(_Bench(self, lab, lab.world), incident)
@@ -283,7 +284,7 @@ class LabManager:
         }
         return [*current.values(), *missing.values()]
 
-    def _save_events(self, lab: Lab) -> int:
+    def _save_events(self, lab: Lab, *, decided: bool = False) -> int:
         events = lab.home.gateway.drain_events()
         detector = lab.world.detector
         noticed = detector.update()
@@ -295,7 +296,7 @@ class LabManager:
         self._save_defence(lab, lists_changed=bool(changed))
         cited = detector.cited_events() | lab.world.shown_events
         self._store.add_events(lab.id, events, cited)
-        if events:
+        if events or decided:
             # Last, so an investigator can only read what is already stored.
             self._desk.refresh(_Bench(self, lab, lab.world))
             self._save_defence(lab, lists_changed=noticed)

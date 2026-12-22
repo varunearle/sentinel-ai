@@ -5,7 +5,7 @@ A simulated smart home that finds its weak devices and catches attackers with a 
 **Everything here is a controlled simulation.** Devices, firmware versions and passwords are invented. Nothing
 connects to a real device.
 
-## What works now (Checkpoints 1 and 2)
+## What works now (Checkpoints 1 to 3)
 
 - **Simulated home:** camera, lock, bulb, speaker, hub, owner's phone, and a guest phone that can join.
 - **Gateway:** the only path between devices. It stamps the real source address and records every request in SQLite.
@@ -14,7 +14,6 @@ connects to a real device.
 - **Vulnerability checks:** factory password, missing login, plain-text service and old firmware. Each has evidence
   linked to stored events, a fix and an OWASP IoT Top 10 (2018) category.
 - **Separate labs:** one per visitor, with reset, expiry, session limits and rate limits.
-
 - **Decoy camera:** answers like the real camera and holds nothing real. The owner's page labels it. Its answers do not.
 - **Honeytoken:** a made-up lock token, new each time the decoy's backup file is opened. It opens nothing. The server
   keeps its hash, who took it, when, and each use. The plain value stays only in what the attacker saw.
@@ -24,7 +23,42 @@ connects to a real device.
   timeline. If a second device uses a stolen token, both belong to the same incident.
 - **False alarm test:** a guest uses the bulb and mistypes a password twice, which scores 10 of 100.
 
-Not built yet: blocking, diversion to the decoy, AI investigation.
+- **Automatic defence:** fixed rules divert or block at the gateway, before a request reaches a device.
+- **Approval:** the owner's devices are never diverted or blocked without the owner's Approve.
+- **Check after every action:** SENTINEL sends a test request through the same gateway. The page says "confirmed" only
+  if that request ended as expected.
+- **Undo, expiry and audit log:** ending a block brings back what was in force before. Old evidence cannot trigger the
+  same response again.
+- **Investigator:** a report for each incident, written by Claude if a key is set and by fixed rules if not. The page
+  says which.
+
+## How the defence decides
+
+| Score | Unknown source | Household device |
+| --- | --- | --- |
+| under 25 | monitor | monitor |
+| 25 to 49 | alert | alert |
+| 50 to 79 | divert: the decoy answers in place of the real camera | ask the owner |
+| 80 and over | block for 15 minutes, never extended by more requests | ask the owner |
+
+A source is the network address the gateway leased, tied to a hardware address. A household device is one whose hardware
+address is on the owner's list. Names are never used, because a device can call itself anything.
+
+The investigator can only read: events, device details, vulnerabilities and token history. It holds no function that
+acts. Its report is thrown away if it cites an event that is not in this lab, names an unknown device or recommends
+something outside the fixed list. The policy engine then judges the recommendation, and the page shows each refusal.
+
+## AI settings
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ANTHROPIC_API_KEY` | none | without it, fixed rules write every report |
+| `LLM_PROVIDER` | `anthropic` | `none` turns the AI off |
+| `LLM_MODEL` | `claude-opus-5-6` | needs 30-day data retention at Anthropic |
+| `LLM_RUNS_PER_DAY` | 100 | for the whole server |
+
+Each lab gets 6 AI runs an hour and each network address 30. The same evidence is not sent twice. These counters are in
+memory, so a restart clears them. Set a spend limit in the Anthropic Console as well.
 
 ## Risk score
 
@@ -40,12 +74,13 @@ Not built yet: blocking, diversion to the decoy, AI investigation.
 Bands: 0 to 24 monitor, 25 to 49 alert, 50 to 74 high, 75 to 100 critical. Each event counts for one signal only.
 The weights and thresholds are design choices, not validated values.
 
-`Gateway.policy` sees every request before delivery. It allows everything today. Checkpoint 3 plugs in there.
-
 ## Limits to be honest about
 
 - The detection has been tested only against the scripted attack, guest visit and outbound request. There is no
   measured accuracy on real traffic.
+- Time to block is measured inside this one process. It shows that the decision comes before the next request. It says
+  nothing about the speed of a real router.
+- A device that copies a household hardware address would be treated as that household device.
 - "Normal" traffic is a fixed list for this home, not learned.
 - A slow attacker who stays under the thresholds and never touches the decoy scores low.
 - The network is in memory. "Encrypted" means the simulated service requires TLS; no real TLS handshake happens.

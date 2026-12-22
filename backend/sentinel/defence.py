@@ -328,11 +328,17 @@ class Defence:
         allowed = current.kind if current else response_level(score)
         if source_ip in self._pending:
             allowed = "request_approval"
+        # Asking was right, and the owner has already answered with a yes.
+        answered = recommended == "request_approval" and current is not None and current.approved
 
         if recommended not in RECOMMENDATIONS:
             reason = "This is not one of the permitted actions."
         elif recommended == allowed:
             reason = "This matches what the fixed rules decided."
+        elif answered:
+            reason = "The owner was asked and approved it."
+        elif recommended == "request_approval" and source_ip in self._handled:
+            reason = f"The owner already decided about the earlier evidence. What is new allows {allowed}."
         elif recommended == "request_approval":
             reason = "Nothing about this source is waiting for the owner."
         elif allowed == "request_approval":
@@ -347,7 +353,7 @@ class Defence:
             "source_ip": source_ip,
             "recommended": recommended,
             "policy": allowed,
-            "accepted": recommended == allowed,
+            "accepted": recommended == allowed or answered,
             "reason": reason,
             "ts": now_iso(),
         }

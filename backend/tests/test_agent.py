@@ -90,6 +90,17 @@ def test_fallback_asks_the_owner_about_household_devices(visitor):
     assert (report["review"]["policy"], report["review"]["accepted"]) == ("request_approval", True)
 
 
+@pytest.mark.parametrize(
+    "decision, accepted, reason", [("approve", True, "asked and approved"), ("reject", False, "already decided")]
+)
+def test_review_knows_what_the_owner_answered(visitor, decision, accepted, reason):
+    (action,) = visitor.scenario("phone")["actions"]
+    (report,) = visitor.decide(action, decision)["investigations"]
+    assert report["recommended_action"] == "request_approval"
+    assert report["review"]["accepted"] is accepted
+    assert reason in report["review"]["reason"]
+
+
 def test_quiet_incidents_are_not_investigated(visitor):
     assert visitor.scenario("guest")["investigations"] == []
 
