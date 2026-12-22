@@ -36,7 +36,7 @@ export type Device = {
 export type GatewayEvent = {
   seq: number;
   ts: string;
-  origin: "scanner" | "home";
+  origin: "scanner" | "home" | "verifier";
   src_ip: string;
   dst_ip: string;
   protocol: "ping" | "connect" | "http";
@@ -46,7 +46,9 @@ export type GatewayEvent = {
   path: string | null;
   username: string | null;
   auth: "none" | "accepted" | "rejected";
-  outcome: "answered" | "timeout" | "closed" | "tls_failed";
+  outcome: "answered" | "timeout" | "closed" | "tls_failed" | "blocked";
+  decision: "allow" | "divert" | "block";
+  diverted_to: string | null;
   status: number | null;
   token_sha256: string | null;
   source_type: string;
@@ -62,7 +64,8 @@ export type Scan = {
 };
 
 export type AttackStep = "scan" | "password" | "files" | "token";
-export type Scenario = "guest" | "outbound";
+export type Scenario = "guest" | "outbound" | "phone";
+export type Decision = "approve" | "reject" | "undo";
 
 export type Attacker = {
   ready: Record<AttackStep, boolean>;
@@ -112,6 +115,57 @@ export type Honeytoken = {
   uses: number[];
 };
 
+export type Action = {
+  id: string;
+  number: number;
+  kind: "divert" | "block";
+  source_ip: string;
+  household: boolean;
+  score: number;
+  created_at: string;
+  status: "pending_approval" | "unconfirmed" | "active" | "rejected" | "undone" | "expired" | "replaced";
+  enforced_at: string | null;
+  expires_at: string | null;
+  ended_at: string | null;
+  stopped: number;
+  checks: { event: number; ts: string; expected: string; actual: string; passed: boolean }[];
+  timing: { token_event: number; enforced_ms: number; confirmed_ms: number } | null;
+};
+
+export type AuditEntry = {
+  number: number;
+  ts: string;
+  actor: string;
+  action: number | null;
+  kind: string | null;
+  source_ip: string | null;
+  step: string;
+  text: string;
+  events: number[];
+};
+
+export type Claim = { text: string; events: number[] };
+
+export type Investigation = {
+  incident: number;
+  made_by: "ai" | "rules";
+  model: string | null;
+  ai_note: string | null;
+  ai_running: boolean;
+  evidence_until: string;
+  started_at: string;
+  duration_ms: number;
+  steps: { phase: "observe" | "investigate"; tool: string | null; text: string; events: number[] }[];
+  summary: Claim[];
+  timeline: Claim[];
+  affected_devices: (Claim & { ip: string })[];
+  confidence: "low" | "medium" | "high";
+  uncertain: Claim[];
+  recommended_action: string;
+  target_ip: string;
+  review: { policy: string; accepted: boolean; reason: string };
+};
+
 export type LabState = {
   generation: number;
   expires_at: string;
@@ -120,6 +174,10 @@ export type LabState = {
   last_scan: Scan | null;
   incidents: Incident[];
   honeytokens: Honeytoken[];
+  actions: Action[];
+  audit: AuditEntry[];
+  agent: { ai: string | null; unavailable: string | null };
+  investigations: Investigation[];
   attacker: Attacker;
   events: GatewayEvent[];
 };
@@ -168,6 +226,11 @@ export const api = {
     call<LabState>("POST", `/api/scenario/${name}?after=${after}`, token),
   reset: (token: string) => call<LabState>("POST", "/api/session/reset", token),
   event: (token: string, seq: number) => call<GatewayEvent>("GET", `/api/events/${seq}`, token),
+  decide: (token: string, after: number, id: string, decision: Decision) =>
+    call<LabState>("POST", `/api/actions/${id}/${decision}?after=${after}`, token),
+  investigate: (token: string, after: number, incident: number) =>
+    call<LabState>("POST", `/api/incidents/${incident}/investigate?after=${after}`, token),
+  audit: (token: string) => call<{ entries: AuditEntry[] }>("GET", "/api/audit", token),
   connect: (token: string, after: number, key: string, connected: boolean) =>
     call<LabState>("POST", `/api/home/${encodeURIComponent(key)}/connection?after=${after}`, token, {
       connected,

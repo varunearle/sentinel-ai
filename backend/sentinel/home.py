@@ -6,11 +6,12 @@ never import this module: they only learn what the devices answer.
 """
 
 import random
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .deception import Honeytokens, decoy_camera_handler
+from .deception import BAIT_PATH, DECOY_LOGIN, Honeytokens, decoy_camera_handler
 from .network import Gateway, Host, Link, Request, Response, Service
 
 CAMERA_LOGIN = ("admin", "admin")  # left at the factory default on purpose
@@ -216,6 +217,25 @@ class Home:
         guest.request(bulb, 80, Request("POST", "/toggle"), tls=False)
         for typo in ("lab-speaker-4Hx9-Ceder", "lab-speaker-4Hx9-cedar"):
             guest.request(speaker, 8443, Request("POST", "/login", "owner", typo), tls=True)
+
+    def run_phone_misuse(self) -> None:
+        """An infected owner's phone opens the bait file and uses its token on the lock."""
+        self.set_connected("owner_phone", True)
+        phone = self._links["owner_phone"]
+        bait = Request("GET", BAIT_PATH, *DECOY_LOGIN)
+        response = phone.request(self.ip("decoy_camera"), 80, bait, tls=False).response
+        text = str(response.body.get("text", "")) if response else ""
+        if match := re.search(r"^lock_token = (\S{1,80})$", text, re.MULTILINE):
+            request = Request("POST", "/unlock", token=match.group(1))
+            phone.request(self.ip("lock"), 443, request, tls=True)
+
+    def reachable_besides_cameras(self) -> list[tuple[str, int, bool]]:
+        """Connected devices a test request can go to: address, port, TLS."""
+        return [
+            (self.ip(key), host.services[0].port, host.services[0].tls)
+            for key, host in self.hosts.items()
+            if host.services and self.is_connected(key) and "camera" not in key
+        ]
 
     def run_unknown_upload(self) -> None:
         """The speaker contacts a server it has never needed."""

@@ -3,6 +3,7 @@
 import asyncio
 import ipaddress
 import logging
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from enum import StrEnum
@@ -16,8 +17,12 @@ from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import Settings, settings_from_env
+from .defence import Conflict, NotFound
+from .desk import Desk
+from .limits import RateLimiter
+from .llm import Investigator, build_investigator
 from .network import SOURCE_TYPE
-from .sessions import Lab, LabManager, LabsFull, RateLimiter
+from .sessions import Lab, LabManager, LabsFull
 from .store import Store
 
 log = logging.getLogger("sentinel")
@@ -39,24 +44,36 @@ class Step(StrEnum):
 class Scenario(StrEnum):
     guest = "guest"
     outbound = "outbound"
+    phone = "phone"
+
+
+class Decision(StrEnum):
+    approve = "approve"
+    reject = "reject"
+    undo = "undo"
 
 
 def problem(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status, {"code": code, "message": message})
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, investigator: Investigator | None = None
+) -> FastAPI:
     config = settings or settings_from_env()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         store = Store(config.db_path)
-        app.state.labs = LabManager(config, store)
+        ai, unavailable = (investigator, "") if investigator else build_investigator(config)
+        desk = Desk(config, ai, unavailable, time.time)
+        app.state.labs = LabManager(config, store, desk=desk)
         app.state.limiter = RateLimiter(asyncio.get_running_loop().time)
         traffic = asyncio.create_task(_run_traffic(app, config))
         yield
         traffic.cancel()
         await asyncio.gather(traffic, return_exceptions=True)
+        await desk.close()
         store.close()
 
     app = FastAPI(
@@ -193,6 +210,40 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         limit_actions(request, lab)
         app.state.labs.run_scenario(lab, name.value)
         return app.state.labs.state(lab, after)
+
+    @app.post("/api/actions/{action_id}/{decision}")
+    async def decide(
+        request: Request,
+        lab: CurrentLab,
+        action_id: Annotated[str, Path(pattern="^[0-9a-f]{16}$")],
+        decision: Decision,
+        after: After = 0,
+    ) -> dict[str, Any]:
+        limit_actions(request, lab)
+        try:
+            app.state.labs.decide(lab, action_id, decision.value)
+        except NotFound:
+            raise problem(404, "not_found", "That action is not in this lab.") from None
+        except Conflict as error:
+            raise problem(409, "not_possible", str(error)) from None
+        return app.state.labs.state(lab, after)
+
+    @app.post("/api/incidents/{number}/investigate")
+    async def investigate(
+        request: Request,
+        lab: CurrentLab,
+        number: Annotated[int, Path(ge=1, le=100_000)],
+        after: After = 0,
+    ) -> dict[str, Any]:
+        limit_actions(request, lab)
+        if not app.state.labs.investigate(lab, number):
+            raise problem(404, "not_found", "There is no such incident to investigate.")
+        return app.state.labs.state(lab, after)
+
+    @app.get("/api/audit")
+    async def read_audit(request: Request, lab: CurrentLab) -> dict[str, Any]:
+        limit_or_refuse(request, f"full:{lab.client}", config.full_reads_per_minute_per_client)
+        return {"entries": app.state.labs.audit(lab)}
 
     @app.post("/api/home/{key}/connection")
     async def set_connection(

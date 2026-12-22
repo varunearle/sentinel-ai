@@ -9,17 +9,20 @@ import hashlib
 import random
 import secrets
 import time
-from collections import Counter, deque
-from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from collections import Counter
+from collections.abc import Callable, Collection
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from .agent import CaseFile
 from .attacker import Attacker
 from .checks import CheckResult, check_device
 from .config import Settings
-from .detection import Detector, Expectations
 from .deception import Honeytoken
+from .defence import Defence, Source
+from .desk import Desk, Investigations
+from .detection import Detector, Expectations
 from .discovery import Found, discover, sweep_addresses
 from .home import (
     DECOY_MACS,
@@ -29,7 +32,7 @@ from .home import (
     SHARED_DEVICES,
     Home,
 )
-from .network import now_iso
+from .network import Gateway, now_iso
 from .store import Store
 
 Clock = Callable[[], float]
@@ -37,30 +40,6 @@ Clock = Callable[[], float]
 
 class LabsFull(Exception):
     """No room for another lab right now."""
-
-
-class RateLimiter:
-    """Sliding one-minute window per key, held in memory."""
-
-    WINDOW = 60.0
-
-    def __init__(self, clock: Clock) -> None:
-        self._clock = clock
-        self._hits: dict[str, deque[float]] = {}
-
-    def allow(self, key: str, limit: int) -> bool:
-        now = self._clock()
-        hits = self._hits.setdefault(key, deque())
-        while hits and hits[0] <= now - self.WINDOW:
-            hits.popleft()
-        if len(hits) >= limit:
-            return False
-        hits.append(now)
-        return True
-
-    def forget_old(self) -> None:
-        cutoff = self._clock() - self.WINDOW
-        self._hits = {k: h for k, h in self._hits.items() if h and h[-1] > cutoff}
 
 
 def expectations_for(home: Home) -> Expectations:
@@ -75,15 +54,35 @@ def expectations_for(home: Home) -> Expectations:
     )
 
 
-class World:
-    """Everything a reset replaces: the home, its watcher and the attacker."""
+def identify(gateway: Gateway, ip: str) -> Source:
+    """Household means the owner registered the hardware address behind this lease."""
+    mac = gateway.hardware_address(ip) or "unknown"
+    return Source(ip, mac, household=mac in REGISTERED_MACS)
 
-    def __init__(self) -> None:
-        self.home = Home(random.SystemRandom())
-        self.detector = Detector(expectations_for(self.home), self.home.honeytokens)
-        self.home.gateway.on_event = self.detector.observe
-        self.attacker = Attacker(self.home.link("attacker"))
-        self.token_events: set[int] = set()  # events the token list links to
+
+class World:
+    """Everything a reset replaces: the home, its watcher, the policy and the attacker."""
+
+    def __init__(self, clock: Clock, *, automatic_defence: bool = True) -> None:
+        self.home = home = Home(random.SystemRandom())
+        self.normal = expectations_for(home)
+        self.detector = Detector(self.normal, home.honeytokens)
+        self.defence = Defence(
+            home.gateway,
+            self.detector,
+            identify=lambda ip: identify(home.gateway, ip),
+            camera_ip=home.ip("camera"),
+            decoy_ip=home.ip("decoy_camera"),
+            other_devices=home.reachable_besides_cameras,
+            clock=clock,
+        )
+        home.gateway.on_event = self.detector.observe
+        if automatic_defence:
+            home.gateway.on_event = self.defence.observe
+            home.gateway.policy = self.defence.decide
+        self.attacker = Attacker(home.link("attacker"))
+        self.investigations = Investigations()
+        self.shown_events: set[int] = set()  # events that lists on the page link to
 
 
 @dataclass
@@ -92,9 +91,9 @@ class Lab:
     client: str
     created: float
     last_seen: float
+    world: World
     generation: int = 1
     scans: int = 0
-    world: World = field(default_factory=World)
 
     @property
     def home(self) -> Home:
@@ -102,8 +101,15 @@ class Lab:
 
 
 class LabManager:
-    def __init__(self, settings: Settings, store: Store, clock: Clock = time.time) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        store: Store,
+        clock: Clock = time.time,
+        desk: Desk | None = None,
+    ) -> None:
         self._settings = settings
+        self._desk = desk or Desk(settings, None, "AI is switched off", clock)
         self._store = store
         self._clock = clock
         self._labs: dict[str, Lab] = {}  # token hash -> lab
@@ -121,7 +127,9 @@ class LabManager:
             self._make_room(client)
         now = self._clock()
         token = secrets.token_urlsafe(32)
-        lab = Lab(id=secrets.token_hex(8), client=client, created=now, last_seen=now)
+        lab = Lab(
+            id=secrets.token_hex(8), client=client, created=now, last_seen=now, world=self._new_world()
+        )
         self._labs[_hash(token)] = lab
         return token, lab
 
@@ -143,9 +151,16 @@ class LabManager:
     def reset(self, lab: Lab) -> None:
         """Start the same lab again with new addresses and no records."""
         self._store.delete_lab(lab.id)
-        lab.world = World()
+        lab.world = self._new_world()
         lab.scans = 0
         lab.generation += 1
+
+    def _new_world(self) -> World:
+        return World(self._clock, automatic_defence=self._settings.automatic_defence)
+
+    def is_current(self, lab: Lab, world: World) -> bool:
+        """Whether this lab still exists and was not reset since."""
+        return lab.world is world and any(known is lab for known in self._labs.values())
 
     def expires_at(self, lab: Lab) -> float:
         return min(
@@ -179,12 +194,16 @@ class LabManager:
 
     def set_connected(self, lab: Lab, key: str, connected: bool) -> None:
         lab.home.set_connected(key, connected)
+        if key == "decoy_camera" and self._settings.automatic_defence:
+            lab.world.defence.devices_changed()
+        self._save_events(lab)
 
     def run_traffic(self) -> None:
         """One step of normal traffic in every lab that somebody has open."""
         now = self._clock()
         for lab in self._labs.values():
             if now - lab.last_seen <= self._settings.active_seconds:
+                lab.world.defence.expire_due()
                 lab.home.run_next_routine()
                 self._save_events(lab)
 
@@ -196,9 +215,27 @@ class LabManager:
     def run_scenario(self, lab: Lab, name: str) -> None:
         if name == "guest":
             lab.home.run_guest_visit()
+        elif name == "phone":
+            lab.home.run_phone_misuse()
         else:
             lab.home.run_unknown_upload()
         self._save_events(lab)
+
+    # What the owner can decide. A failed request still saves what it changed,
+    # because an action can run out at the moment somebody tries to undo it.
+
+    def decide(self, lab: Lab, action_id: str, decision: str) -> None:
+        defence = lab.world.defence
+        step = {"approve": defence.approve, "reject": defence.reject, "undo": defence.undo}[decision]
+        try:
+            step(action_id)
+        finally:
+            self._save_events(lab)
+
+    def investigate(self, lab: Lab, incident: int) -> bool:
+        found = self._desk.ask_again(_Bench(self, lab, lab.world), incident)
+        self._save_defence(lab)
+        return found
 
     def scan(self, lab: Lab) -> dict[str, Any]:
         gateway = lab.home.gateway
@@ -249,21 +286,54 @@ class LabManager:
     def _save_events(self, lab: Lab) -> int:
         events = lab.home.gateway.drain_events()
         detector = lab.world.detector
-        if detector.update():
+        noticed = detector.update()
+        if noticed:
             self._store.save_incidents(lab.id, detector.reports())
-        if changed := lab.home.honeytokens.take_changed():
+        changed = lab.home.honeytokens.take_changed()
+        if changed:
             self._store.save_honeytokens(lab.id, [(t.sha256, _token_row(t)) for t in changed])
-            lab.world.token_events = {
-                seq for t in self._store.honeytokens(lab.id) for seq in (t["event"], *t["uses"])
-            }
-        cited = detector.cited_events() | lab.world.token_events
+        self._save_defence(lab, lists_changed=bool(changed))
+        cited = detector.cited_events() | lab.world.shown_events
         self._store.add_events(lab.id, events, cited)
+        if events:
+            # Last, so an investigator can only read what is already stored.
+            self._desk.refresh(_Bench(self, lab, lab.world))
+            self._save_defence(lab, lists_changed=noticed)
         return len(events)
+
+    def _save_defence(self, lab: Lab, *, lists_changed: bool = True) -> None:
+        defence = lab.world.defence
+        actions, audit = defence.take_changed(), defence.take_audit()
+        self._store.save_actions(lab.id, actions)
+        self._store.add_audit(lab.id, audit)
+        if not (actions or audit or lists_changed):
+            return
+        lab.world.shown_events = {
+            seq
+            for t in self._store.honeytokens(lab.id)
+            for seq in (t["event"], *t["uses"])
+        } | {
+            seq
+            for a in self._store.actions(lab.id)
+            for seq in (*a["evidence"], *(c["event"] for c in a["checks"]))
+        } | {
+            seq
+            for r in lab.world.investigations.reports.values()
+            for part in (r["steps"], r["summary"], r["timeline"], r["affected_devices"], r["uncertain"])
+            for claim in part
+            for seq in claim["events"]
+        }
 
     def event(self, lab: Lab, seq: int) -> dict[str, Any] | None:
         return self._store.event(lab.id, seq)
 
+    def audit(self, lab: Lab) -> list[dict[str, Any]]:
+        return self._store.audit(lab.id, limit=None)
+
     def state(self, lab: Lab, after: int) -> dict[str, Any]:
+        if lab.world.defence.expire_due():
+            self._save_events(lab)
+        running = lab.world.investigations.running
         return {
             "generation": lab.generation,
             "expires_at": datetime.fromtimestamp(self.expires_at(lab), UTC).isoformat(
@@ -277,8 +347,95 @@ class LabManager:
             "last_scan": self._store.last_scan(lab.id),
             "incidents": self._store.incidents(lab.id),
             "honeytokens": self._store.honeytokens(lab.id),
+            "actions": self._store.actions(lab.id),
+            "audit": self._store.audit(lab.id),
+            "agent": self._desk.describe(),
+            "investigations": [
+                {**{k: v for k, v in r.items() if k != "question"}, "ai_running": n in running}
+                for n, r in sorted(lab.world.investigations.reports.items())
+            ],
             "attacker": lab.world.attacker.state(),
             "events": self._store.events_after(lab.id, after),
+        }
+
+
+@dataclass(frozen=True)
+class _Bench:
+    """One lab as the investigation desk sees it, tied to the world it started in."""
+
+    manager: LabManager
+    lab: Lab
+    world: World
+
+    @property
+    def lab_id(self) -> str:
+        return self.lab.id
+
+    @property
+    def client(self) -> str:
+        return self.lab.client
+
+    @property
+    def investigations(self) -> Investigations:
+        return self.world.investigations
+
+    @property
+    def defence(self) -> Defence:
+        return self.world.defence
+
+    def incidents(self) -> list[dict[str, Any]]:
+        return self.world.detector.reports()
+
+    def is_current(self) -> bool:
+        return self.manager.is_current(self.lab, self.world)
+
+    def stored(self, events: Collection[int]) -> set[int]:
+        return self.manager._store.existing_events(self.lab.id, events)
+
+    def save(self) -> None:
+        self.manager._save_defence(self.lab)
+
+    def case_file(self, incident: dict[str, Any]) -> CaseFile:
+        """Copy this incident's evidence out of storage."""
+        store, world = self.manager._store, self.world
+        sources, targets = incident["sources"], incident["targets"]
+        tokens = [t for t in store.honeytokens(self.lab.id) if t["source_ip"] in sources]
+        scanned = {d["ip"]: d for d in store.devices(self.lab.id)}
+        wanted = {s for i in incident["inputs"] for s in i["events"]}
+        wanted |= {s for part in incident["timeline"] for s in part["events"]}
+        wanted |= {s for t in tokens for s in (t["event"], *t["uses"])}
+        wanted |= {
+            s for ip in targets if ip in scanned for c in scanned[ip]["checks"] for s in c["events"]
+        }
+        return CaseFile(
+            incident=incident,
+            events=store.case_events(self.lab.id, sources, wanted),
+            devices={ip: self._device(ip, scanned.get(ip)) for ip in (*sources, *targets)},
+            tokens=tuple(tokens),
+            sources=tuple(
+                {
+                    "ip": ip,
+                    "household": identify(world.home.gateway, ip).household,
+                    "score": world.detector.evidence_for(ip, 0).score,
+                }
+                for ip in sources
+            ),
+        )
+
+    def _device(self, ip: str, scanned: dict[str, Any] | None) -> dict[str, Any]:
+        gateway = self.world.home.gateway
+        source = identify(gateway, ip)
+        found = scanned or {}
+        return {
+            "ip": ip,
+            "mac": source.mac,
+            "name_it_gave": gateway.lease_hostname(source.mac),
+            "registered": source.household,
+            "decoy": ip in self.world.normal.decoys,
+            "scanned": scanned is not None,
+            "type": found.get("type"),
+            "model": found.get("model"),
+            "checks": found.get("checks", []),
         }
 
 

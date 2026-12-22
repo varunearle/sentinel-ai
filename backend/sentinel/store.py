@@ -29,6 +29,8 @@ MAX_EVENTS_PER_LAB = 5000
 MAX_EVENTS_PER_READ = 500
 MAX_EVENTS_FIRST_READ = 200
 MAX_NUMBERED_ROWS = 20
+AUDIT_SHOWN = 40
+OPEN_ACTIONS = ("pending_approval", "unconfirmed", "active")
 
 metadata = MetaData()
 
@@ -51,6 +53,8 @@ events_table = Table(
     Column("outcome", String, nullable=False),
     Column("status", Integer),
     Column("token_sha256", String),
+    Column("decision", String, nullable=False),
+    Column("diverted_to", String),
     Column("source_type", String, nullable=False),
 )
 devices_table = Table(
@@ -83,7 +87,30 @@ honeytokens_table = Table(
     Column("used", Boolean, nullable=False),
     Column("data", JSON, nullable=False),
 )
-ALL_TABLES = (events_table, devices_table, scans_table, incidents_table, honeytokens_table)
+actions_table = Table(
+    "actions",
+    metadata,
+    Column("lab_id", String, primary_key=True),
+    Column("number", Integer, primary_key=True),
+    Column("open", Boolean, nullable=False),
+    Column("data", JSON, nullable=False),
+)
+audit_table = Table(
+    "audit",
+    metadata,
+    Column("lab_id", String, primary_key=True),
+    Column("number", Integer, primary_key=True),
+    Column("data", JSON, nullable=False),
+)
+ALL_TABLES = (
+    events_table,
+    devices_table,
+    scans_table,
+    incidents_table,
+    honeytokens_table,
+    actions_table,
+    audit_table,
+)
 
 
 class Store:
@@ -201,6 +228,75 @@ class Store:
         )
         with self._engine.connect() as db:
             return sorted(db.execute(query).scalars(), key=lambda t: t["number"])
+
+    def save_actions(self, lab_id: str, actions: Sequence[dict[str, Any]]) -> None:
+        rows = [
+            {
+                "lab_id": lab_id,
+                "number": a["number"],
+                "open": a["status"] in OPEN_ACTIONS,
+                "data": a,
+            }
+            for a in actions
+        ]
+        if rows:
+            with self._engine.begin() as db:
+                db.execute(insert(actions_table).prefix_with("OR REPLACE"), rows)
+
+    def actions(self, lab_id: str) -> list[dict[str, Any]]:
+        """Open ones, then the newest finished ones up to the limit. Newest first."""
+        table = actions_table
+        query = (
+            select(table.c.data)
+            .where(table.c.lab_id == lab_id)
+            .order_by(table.c.open.desc(), table.c.number.desc())
+            .limit(MAX_NUMBERED_ROWS)
+        )
+        with self._engine.connect() as db:
+            return sorted(db.execute(query).scalars(), key=lambda a: -a["number"])
+
+    def add_audit(self, lab_id: str, entries: Sequence[dict[str, Any]]) -> None:
+        """Entries are only ever added. A reset removes the whole lab's records."""
+        if entries:
+            rows = [{"lab_id": lab_id, "number": e["number"], "data": e} for e in entries]
+            with self._engine.begin() as db:
+                db.execute(insert(audit_table), rows)
+
+    def audit(self, lab_id: str, limit: int | None = AUDIT_SHOWN) -> list[dict[str, Any]]:
+        """Newest first."""
+        query = (
+            select(audit_table.c.data)
+            .where(audit_table.c.lab_id == lab_id)
+            .order_by(audit_table.c.number.desc())
+            .limit(limit)
+        )
+        with self._engine.connect() as db:
+            return list(db.execute(query).scalars())
+
+    def existing_events(self, lab_id: str, seqs: Collection[int]) -> set[int]:
+        """Which of these events this lab has."""
+        wanted = [s for s in seqs if 0 < s < 2**31][:MAX_EVENTS_PER_READ]
+        query = select(events_table.c.seq).where(
+            events_table.c.lab_id == lab_id, events_table.c.seq.in_(wanted)
+        )
+        with self._engine.connect() as db:
+            return set(db.execute(query).scalars())
+
+    def case_events(
+        self, lab_id: str, sources: Sequence[str], wanted: Collection[int]
+    ) -> dict[int, dict[str, Any]]:
+        """The wanted events and the latest ones these sources sent themselves."""
+        table = events_table
+        ours = select(table).where(table.c.lab_id == lab_id)
+        latest = (
+            ours.where(table.c.src_ip.in_(sources), table.c.origin == "home")
+            .order_by(table.c.seq.desc())
+            .limit(MAX_EVENTS_FIRST_READ)
+        )
+        cited = ours.where(table.c.seq.in_(sorted(wanted)[:2000]))
+        with self._engine.connect() as db:
+            rows = [_event_row(r) for query in (latest, cited) for r in db.execute(query)]
+        return {r["seq"]: r for r in sorted(rows, key=lambda r: r["seq"])}
 
     def _replace(self, table: Table, lab_id: str, rows: list[dict[str, Any]]) -> None:
         with self._engine.begin() as db:

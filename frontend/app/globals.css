@@ -112,3 +112,24 @@ dialog dd { margin: 0; overflow-wrap: anywhere; }
 .inputs li:not(.unseen) .points { color: var(--ink); font-weight: 700; }
 .unseen { color: var(--soft); }
 .tokens li { padding: 8px 0; border-top: 1px solid var(--line); }
+
+.actions, .claims, .loop { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.action { padding: 10px 0; border-top: 1px solid var(--line); }
+.action.open { padding: 12px 14px; margin-bottom: 8px; border: 1px solid var(--accent); border-radius: 4px; }
+.choices { display: flex; gap: 8px; }
+.investigation { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.investigation p { font-size: 14px; }
+.investigation .bar h4 { margin: 8px 0; }
+.investigation details { font-size: 14px; margin-top: 12px; }
+.investigation summary { cursor: pointer; color: var(--soft); }
+.loop { margin-top: 10px; counter-reset: step; }
+.loop > li { counter-increment: step; position: relative; padding: 0 0 12px 34px; border-left: 1px solid var(--line); margin-left: 12px; }
+.loop > li:last-child { border-left-color: transparent; }
+.loop > li::before {
+  content: counter(step); position: absolute; left: -13px; top: 0; width: 25px; height: 25px;
+  display: grid; place-items: center; background: var(--panel); border: 1px solid var(--accent); border-radius: 4px;
+  color: var(--accent); font: 600 13px var(--mono);
+}
+.loop p { margin: 2px 0; }
+.claims li { padding: 6px 0; }
+table.wrap .details { white-space: normal; min-width: 320px; }

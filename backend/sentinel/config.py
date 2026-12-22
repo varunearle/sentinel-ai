@@ -1,7 +1,7 @@
 """Settings, read from the environment once at startup."""
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,20 @@ class Settings:
 
     traffic_every_seconds: float = 4.0
 
+    # Tests of detection alone turn this off. It cannot be set from outside.
+    automatic_defence: bool = True
+
+    # The optional AI investigator. Without a key the rule-based one is used.
+    llm_provider: str = "anthropic"
+    llm_model: str = "claude-opus-5-6"
+    llm_api_key: str = field(default="", repr=False)
+    llm_timeout_seconds: float = 45.0
+    # The site is public, so the number of paid runs is limited at every level.
+    llm_runs_at_once: int = 3
+    llm_runs_per_hour_per_lab: int = 6
+    llm_runs_per_hour_per_client: int = 30
+    llm_runs_per_day: int = 100
+
 
 def settings_from_env() -> Settings:
     origins = os.environ.get("ALLOWED_ORIGINS", "http://localhost:3000")
@@ -45,4 +59,8 @@ def settings_from_env() -> Settings:
         db_path=os.environ.get("SENTINEL_DB", "sentinel.db"),
         allowed_origins=parsed,
         client_ip_header=os.environ.get("CLIENT_IP_HEADER", ""),
+        llm_provider=os.environ.get("LLM_PROVIDER", "anthropic").strip().lower(),
+        llm_model=os.environ.get("LLM_MODEL", "").strip() or Settings.llm_model,
+        llm_api_key=os.environ.get("ANTHROPIC_API_KEY", "").strip(),
+        llm_runs_per_day=int(os.environ.get("LLM_RUNS_PER_DAY") or Settings.llm_runs_per_day),
     )

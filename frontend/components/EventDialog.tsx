@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Device, GatewayEvent } from "@/lib/api";
-import { addressName, howItEnded, whatHappened } from "@/lib/describe";
+import { addressName, howItEnded, sentBy, whatHappened } from "@/lib/describe";
 
 type Props = {
   seq: number | null;
@@ -50,8 +50,14 @@ export function EventDialog({ seq, devices, readEvent, onClose }: Props) {
           <dd>{whatHappened(event)}</dd>
           <dt>Result</dt>
           <dd>{howItEnded(event)}</dd>
+          {event.diverted_to && (
+            <>
+              <dt>Answered by</dt>
+              <dd>{addressName(event.diverted_to, devices)}, the decoy</dd>
+            </>
+          )}
           <dt>Sent by</dt>
-          <dd>{event.origin === "scanner" ? "SENTINEL scan" : "A device in the home"}</dd>
+          <dd>{sentBy(event)}</dd>
           <dt>Source type</dt>
           <dd>{event.source_type}</dd>
         </dl>

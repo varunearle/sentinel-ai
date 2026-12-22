@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useLab } from "@/lib/useLab";
 import { AttackerConsole } from "./AttackerConsole";
+import { AuditLog } from "./AuditLog";
 import { DeviceEntry } from "./DeviceEntry";
 import { EventDialog } from "./EventDialog";
 import { GatewayLog } from "./GatewayLog";
@@ -11,7 +12,8 @@ import { Incidents } from "./Incidents";
 const SLOW_START_MS = 5000;
 
 export function Lab() {
-  const { lab, status, notice, busy, readEvent, scan, reset, connect, attack, scenario } = useLab();
+  const { lab, status, notice, busy, readEvent, readAudit, scan, reset, connect, attack, scenario, decide, investigate } =
+    useLab();
   const [openEvent, setOpenEvent] = useState<number | null>(null);
   const [slow, setSlow] = useState(false);
 
@@ -86,8 +88,14 @@ export function Lab() {
         />
         <Incidents
           incidents={lab.incidents}
+          investigations={lab.investigations}
           tokens={lab.honeytokens}
+          actions={lab.actions}
           devices={lab.devices}
+          busy={busy}
+          aiAvailable={lab.agent.ai !== null}
+          onDecide={decide}
+          onInvestigate={investigate}
           onEvent={setOpenEvent}
         />
       </div>
@@ -113,6 +121,7 @@ export function Lab() {
         ))}
       </section>
 
+      <AuditLog entries={lab.audit} readAudit={readAudit} onEvent={setOpenEvent} />
       <GatewayLog events={lab.events} devices={lab.devices} onEvent={setOpenEvent} />
       <EventDialog seq={openEvent} devices={lab.devices} readEvent={readEvent} onClose={() => setOpenEvent(null)} />
     </>

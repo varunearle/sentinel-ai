@@ -1,6 +1,8 @@
-import type { Device, Honeytoken, Incident } from "@/lib/api";
+import type { Action, Decision, Device, Honeytoken, Incident, Investigation as Report } from "@/lib/api";
 import { addressName, clockTime } from "@/lib/describe";
 import { EventLinks } from "./EventLinks";
+import { Investigation } from "./Investigation";
+import { Response } from "./Response";
 
 const MAX_LISTED = 20; // the server sends no more than this
 
@@ -12,7 +14,20 @@ function sourceName(ip: string, devices: Device[]): string {
   return `${addressName(ip, devices)}${device.registered ? "" : ", not registered by the owner"}`;
 }
 
-function IncidentEntry({ incident, devices, onEvent }: { incident: Incident; devices: Device[]; onEvent: OnEvent }) {
+type EntryProps = {
+  incident: Incident;
+  actions: Action[];
+  report: Report | undefined;
+  devices: Device[];
+  busy: string | null;
+  aiAvailable: boolean;
+  onDecide: (id: string, decision: Decision) => void;
+  onInvestigate: (incident: number) => void;
+  onEvent: OnEvent;
+};
+
+function IncidentEntry(props: EntryProps) {
+  const { incident, actions, report, devices, busy, aiAvailable, onDecide, onInvestigate, onEvent } = props;
   const raised = incident.score > incident.added_points;
   return (
     <article className={`incident ${incident.severity}`}>
@@ -28,6 +43,20 @@ function IncidentEntry({ incident, devices, onEvent }: { incident: Incident; dev
         From {incident.sources.map((ip) => sourceName(ip, devices)).join(" and ")}. Started{" "}
         {clockTime(incident.opened_at)}, last activity {clockTime(incident.updated_at)}.
       </p>
+
+      <Response actions={actions} devices={devices} busy={busy} onDecide={onDecide} onEvent={onEvent} />
+      {report && (
+        <Investigation
+          report={report}
+          actions={actions.filter((a) => a.source_ip === report.target_ip)}
+          devices={devices}
+          busy={busy}
+          aiAvailable={aiAvailable}
+          newerEvidence={report.evidence_until !== incident.updated_at}
+          onInvestigate={() => onInvestigate(incident.number)}
+          onEvent={onEvent}
+        />
+      )}
 
       <h4>Timeline</h4>
       <ol className="timeline">
@@ -106,9 +135,13 @@ function Tokens({ tokens, devices, onEvent }: { tokens: Honeytoken[]; devices: D
   );
 }
 
-type Props = { incidents: Incident[]; tokens: Honeytoken[]; devices: Device[]; onEvent: OnEvent };
+type Props = Omit<EntryProps, "incident" | "report"> & {
+  incidents: Incident[];
+  investigations: Report[];
+  tokens: Honeytoken[];
+};
 
-export function Incidents({ incidents, tokens, devices, onEvent }: Props) {
+export function Incidents({ incidents, investigations, tokens, actions, devices, onEvent, ...rest }: Props) {
   const worstFirst = [...incidents].sort((a, b) => b.score - a.score || a.number - b.number);
   return (
     <section aria-labelledby="incidents-title">
@@ -117,7 +150,15 @@ export function Incidents({ incidents, tokens, devices, onEvent }: Props) {
         <p className="empty">No incidents. Normal home traffic does not raise one.</p>
       ) : (
         worstFirst.map((incident) => (
-          <IncidentEntry key={incident.number} incident={incident} devices={devices} onEvent={onEvent} />
+          <IncidentEntry
+            key={incident.number}
+            incident={incident}
+            actions={actions.filter((a) => incident.sources.includes(a.source_ip))}
+            report={investigations.find((r) => r.incident === incident.number)}
+            devices={devices}
+            onEvent={onEvent}
+            {...rest}
+          />
         ))
       )}
       <Tokens tokens={tokens} devices={devices} onEvent={onEvent} />

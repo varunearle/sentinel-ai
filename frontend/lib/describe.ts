@@ -17,6 +17,12 @@ export function addressName(ip: string, devices: Device[]): string {
   return device ? `${ip} ${deviceName(device)}` : ip;
 }
 
+export function sentBy(event: GatewayEvent): string {
+  if (event.origin === "scanner") return "SENTINEL scan";
+  if (event.origin === "verifier") return "SENTINEL test request, sent with this address to check a response";
+  return "A device in the home";
+}
+
 export function whatHappened(event: GatewayEvent): string {
   const security = event.tls ? "encrypted" : "plain";
   if (event.protocol === "ping") return "Ping";
@@ -26,6 +32,12 @@ export function whatHappened(event: GatewayEvent): string {
 }
 
 export function howItEnded(event: GatewayEvent): string {
+  if (event.decision === "divert") return `Diverted, ${ending(event).toLowerCase()} from the decoy`;
+  return ending(event);
+}
+
+function ending(event: GatewayEvent): string {
+  if (event.outcome === "blocked") return "Blocked at the gateway";
   if (event.outcome === "timeout") return "No answer";
   if (event.outcome === "closed") return "Port closed";
   if (event.outcome === "tls_failed") return "Encryption mismatch";

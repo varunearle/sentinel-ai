@@ -70,7 +70,7 @@ export function AttackerConsole({ attacker, busy, onStep, onScenario, onEvent }:
       <h3>Other tests</h3>
       <p className="muted">
         A guest uses the bulb and mistypes a password twice. This should stay at a low score. The speaker test contacts a
-        made-up internet address.
+        made-up internet address. The infected phone steals a honeytoken and uses it, so SENTINEL has to ask the owner.
       </p>
       <div className="steps">
         <button type="button" disabled={busy !== null} onClick={() => onScenario("guest")}>
@@ -78,6 +78,9 @@ export function AttackerConsole({ attacker, busy, onStep, onScenario, onEvent }:
         </button>
         <button type="button" disabled={busy !== null} onClick={() => onScenario("outbound")}>
           Speaker contacts unknown server
+        </button>
+        <button type="button" disabled={busy !== null} onClick={() => onScenario("phone")}>
+          Infected owner&apos;s phone
         </button>
       </div>
     </section>

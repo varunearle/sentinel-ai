@@ -8,14 +8,22 @@ const ROWS = 60;
 const FILTERS = [
   { id: "all", label: "Everything" },
   { id: "home", label: "Home traffic" },
-  { id: "scanner", label: "SENTINEL probes" },
+  { id: "sentinel", label: "SENTINEL probes" },
+  { id: "stopped", label: "Blocked or diverted" },
 ] as const;
 
 type Props = { events: GatewayEvent[]; devices: Device[]; onEvent: (seq: number) => void };
 
+function matches(event: GatewayEvent, filter: string): boolean {
+  if (filter === "home") return event.origin === "home";
+  if (filter === "sentinel") return event.origin !== "home";
+  if (filter === "stopped") return event.origin === "home" && event.decision !== "allow";
+  return true;
+}
+
 export function GatewayLog({ events, devices, onEvent }: Props) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("all");
-  const matching = events.filter((e) => filter === "all" || e.origin === filter);
+  const matching = events.filter((e) => matches(e, filter));
   const rows = matching.slice(-ROWS).reverse();
 
   return (

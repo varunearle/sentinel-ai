@@ -63,7 +63,9 @@ class Host:
 class Event:
     seq: int
     ts: str
-    origin: str  # "scanner" for SENTINEL's own probes, "home" for device traffic
+    # "home" for device traffic, "scanner" for SENTINEL's own scans, "verifier" for
+    # its test requests, which use the address of the source they are testing.
+    origin: str
     src_ip: str
     dst_ip: str
     protocol: str  # "ping", "connect" or "http"
@@ -73,9 +75,11 @@ class Event:
     path: str | None
     username: str | None
     auth: str  # "none", "accepted" or "rejected"
-    outcome: str  # "answered", "timeout", "closed" or "tls_failed"
+    outcome: str  # "answered", "timeout", "closed", "tls_failed" or "blocked"
     status: int | None
     token_sha256: str | None = None  # fingerprint only, never the token itself
+    decision: str = "allow"  # "allow", "divert" or "block"
+    diverted_to: str | None = None
     source_type: str = SOURCE_TYPE
 
 
@@ -104,12 +108,20 @@ class Passage:
     path: str | None
 
 
-# Checkpoint 3 plugs in here. A policy sees every request before delivery and
-# returns a decision. Only "allow" exists today, so nothing is blocked yet.
-Policy = Callable[[Passage], str]
+@dataclass(frozen=True)
+class Divert:
+    """Let another host answer. The sender is not told."""
+
+    to: str
 
 
-def allow_everything(_passage: Passage) -> str:
+# A policy sees every request before delivery. It returns "allow", "block" or a
+# Divert. Anything else is an error, so a mistake never lets a request through.
+Decision = str | Divert
+Policy = Callable[[Passage], Decision]
+
+
+def allow_everything(_passage: Passage) -> Decision:
     return "allow"
 
 
@@ -122,7 +134,7 @@ def is_inside(ip: str) -> bool:
 
 
 def now_iso() -> str:
-    return datetime.now(UTC).isoformat(timespec="milliseconds")
+    return datetime.now(UTC).isoformat(timespec="microseconds")
 
 
 def _auth_result(request: Request | None, response: Response | None) -> str:
@@ -175,7 +187,19 @@ class Gateway:
             raise RuntimeError("the simulated subnet has no free address")
         return self._rng.choice(free)
 
+    def hardware_address(self, ip: str) -> str | None:
+        """Which hardware the gateway gave this address to."""
+        return next((mac for mac, leased in self._leases.items() if leased == ip), None)
+
     # Traffic
+
+    @property
+    def last_seq(self) -> int:
+        return self._seq
+
+    def just_recorded(self, seq: int) -> Event:
+        """An event that has not been handed over for storage yet."""
+        return next(e for e in reversed(self._pending) if e.seq == seq)
 
     def _carry(
         self,
@@ -198,14 +222,24 @@ class Gateway:
                 path=request.path if request else None,
             )
         )
-        if decision != "allow":
-            raise NotImplementedError(f"the gateway cannot {decision} yet")
+        # Kept here because recording this event can trigger test requests.
         self._seq += 1
+        seq = self._seq
         if request:
-            request = replace(request, source_ip=link.ip, event_seq=self._seq)
-        outcome, mac, response = self._deliver(link, dst_ip, port, tls, request)
+            request = replace(request, source_ip=link.ip, event_seq=seq)
+        diverted_to = decision.to if isinstance(decision, Divert) else None
+        if decision == "block":
+            outcome, mac, response = "blocked", None, None
+        elif diverted_to:
+            outcome, mac, response = self._deliver(link, diverted_to, port, tls, request)
+            # The sender must see the hardware address it expects.
+            mac = self.hardware_address(dst_ip) if mac else None
+        elif decision == "allow":
+            outcome, mac, response = self._deliver(link, dst_ip, port, tls, request)
+        else:
+            raise ValueError(f"unknown policy decision: {decision}")
         event = Event(
-            seq=self._seq,
+            seq=seq,
             ts=now_iso(),
             origin=link.origin,
             src_ip=link.ip,
@@ -220,10 +254,13 @@ class Gateway:
             outcome=outcome,
             status=response.status if response else None,
             token_sha256=fingerprint(request.token) if request and request.token else None,
+            decision="divert" if diverted_to else str(decision),
+            diverted_to=diverted_to,
         )
         self._pending.append(event)
         self.on_event(event)
-        return Reply(outcome, self._seq, mac, response)
+        # A blocked sender only notices that nothing answers.
+        return Reply("timeout" if outcome == "blocked" else outcome, seq, mac, response)
 
     def _deliver(
         self,
@@ -233,7 +270,7 @@ class Gateway:
         tls: bool | None,
         request: Request | None,
     ) -> tuple[str, str | None, Response | None]:
-        sender_online = link.origin == "scanner" or link.ip in self._hosts
+        sender_online = link.origin != "home" or link.ip in self._hosts
         host = (self._hosts.get(dst_ip) or self._outside.get(dst_ip)) if sender_online else None
         if host is None:
             return "timeout", None, None

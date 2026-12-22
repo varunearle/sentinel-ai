@@ -69,6 +69,7 @@ RULES = (
     ),
 )
 
+RESPONSES = ((TOKEN_MINIMUM_SCORE, "block"), (50, "divert"), (25, "alert"), (0, "monitor"))
 BANDS = ((75, "critical"), (50, "high"), (25, "alert"), (0, "monitor"))
 
 
@@ -117,6 +118,20 @@ class Case:
             del self.kinds[kind][FIRST_EVENTS_KEPT : FIRST_EVENTS_KEPT + extra]
 
 
+@dataclass(frozen=True)
+class Evidence:
+    """What one address did after a given event, scored on its own."""
+
+    score: int
+    events: tuple[int, ...]
+    token_event: Event | None  # the latest honeytoken use
+
+
+def response_level(score: int) -> str:
+    """The fixed response to a score."""
+    return next(name for floor, name in RESPONSES if score >= floor)
+
+
 class Detector:
     def __init__(self, normal: Expectations, tokens: Honeytokens) -> None:
         self._normal = normal
@@ -126,10 +141,11 @@ class Detector:
         self._reports: dict[int, dict[str, Any]] = {}  # incident number -> report
         self._next_number = 1
 
-    def observe(self, event: Event) -> None:
+    def observe(self, event: Event) -> bool:
+        """Record an event. True when it is evidence of something."""
         kind = self._kind(event)
         if kind is None:
-            return
+            return False
         case = self._cases.setdefault(event.src_ip, Case([event.src_ip]))
         token = self._tokens.find(event.token_sha256)
         if token:
@@ -137,11 +153,13 @@ class Detector:
             case = self._join_token_owner(case, token)
         case.add(kind, event)
         self._changed.add(case)
+        return True
 
     def _kind(self, event: Event) -> str | None:
         """The one thing this event is evidence of, most specific first."""
-        if event.origin == "scanner":
+        if event.origin != "home":
             return None  # stamped by the gateway, so a device cannot claim it
+        # Checked before anything else, also for diverted and blocked requests.
         if self._tokens.find(event.token_sha256):
             return "token_reuse"
         is_probe = event.protocol != "http" or event.path == "/info"
@@ -172,6 +190,37 @@ class Detector:
             self._cases[source] = owner
         self._changed.discard(case)
         return owner
+
+    # Evidence for the policy engine
+
+    def could_reach(self, ip: str, score: int) -> bool:
+        """A quick upper limit, to skip the full count for harmless traffic."""
+        case = self._cases.get(ip)
+        if case is None:
+            return False
+        if case.kinds["token_reuse"]:
+            return True
+        seen = {k for k, events in case.kinds.items() if events} | {"unexpected"}
+        return sum(r.weight for r in RULES if r.id in seen) >= score
+
+    def evidence_for(self, ip: str, after: int) -> Evidence:
+        """Score only what this address itself did, and only after event `after`.
+
+        An incident can join two devices, but one never answers for the other.
+        """
+        found = Case([ip])
+        if case := self._cases.get(ip):
+            for kind, events in case.kinds.items():
+                found.kinds[kind] = [e for e in events if e.src_ip == ip and e.seq > after]
+        signals = self._signals(found)
+        score, _, _ = _score(signals)
+        tokens = signals.get("token_reuse", [])
+        events = sorted({e.seq for part in signals.values() for e in part})
+        return Evidence(
+            score,
+            tuple([*events[: EVENTS_CITED // 2], *events[EVENTS_CITED // 2 :][-EVENTS_CITED // 2 :]]),
+            tokens[-1] if tokens else None,
+        )
 
     # Reports
 
@@ -228,9 +277,7 @@ class Detector:
 
     def _report(self, case: Case, number: int, signals: dict[str, list[Event]]) -> dict[str, Any]:
         inputs = [_score_input(rule, signals.get(rule.id, []), case) for rule in RULES]
-        added = sum(i["points"] for i in inputs)
-        minimum = TOKEN_MINIMUM_SCORE if "token_reuse" in signals else 0
-        score = min(max(added, minimum), 100)
+        score, added, minimum = _score(signals)
         events = sorted((e for part in signals.values() for e in part), key=lambda e: e.seq)
         timeline = self._timeline(signals)
         omitted = max(0, len(timeline) - TIMELINE_START - TIMELINE_END)
@@ -295,7 +342,7 @@ class Detector:
         token = self._tokens.find(first.token_sha256)
         if token:
             return f"Used honeytoken {token.number} on {first.path}, {result}"
-        if rule == "decoy_contact":
+        if rule in ("decoy_contact", "unexpected"):
             taken = [t.number for e in events if (t := self._tokens.issued_in(e.seq))]
             if taken:
                 return f"Opened {first.path} and took honeytoken {', '.join(map(str, taken))}"
@@ -303,7 +350,16 @@ class Detector:
             return f"Login {result}"
         if first.path is None:
             return "Connection attempt"
+        if first.outcome == "blocked":
+            return f"Tried {first.path}, blocked at the gateway"
         return f"Requested {first.path}, {first.status or 'no answer'}"
+
+
+def _score(signals: dict[str, list[Event]]) -> tuple[int, int, int]:
+    """The score, the points added up, and the minimum a honeytoken sets."""
+    added = sum(rule.weight for rule in RULES if rule.id in signals)
+    minimum = TOKEN_MINIMUM_SCORE if "token_reuse" in signals else 0
+    return min(max(added, minimum), 100), added, minimum
 
 
 def _score_input(rule: Rule, events: list[Event], case: Case) -> dict[str, Any]:

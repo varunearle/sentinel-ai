@@ -1,0 +1,138 @@
+import type { Action, Claim, Device, Investigation as Report } from "@/lib/api";
+import { addressName, clockTime } from "@/lib/describe";
+import { EventLinks } from "./EventLinks";
+
+type OnEvent = (seq: number) => void;
+type Props = {
+  report: Report;
+  actions: Action[];
+  devices: Device[];
+  busy: string | null;
+  aiAvailable: boolean;
+  newerEvidence: boolean;
+  onInvestigate: () => void;
+  onEvent: OnEvent;
+};
+
+const RECOMMENDED: Record<string, string> = {
+  monitor: "keep watching",
+  alert: "alert the owner",
+  divert: "divert to the decoy",
+  block: "block",
+  request_approval: "ask the owner to approve a block",
+};
+const inWords = (action: string) => RECOMMENDED[action] ?? action;
+
+function Claims({ claims, onEvent }: { claims: Claim[]; onEvent: OnEvent }) {
+  return (
+    <ul className="claims">
+      {claims.map((claim, i) => (
+        <li key={i}>
+          {claim.text} <EventLinks events={claim.events} onEvent={onEvent} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function whatWasDone(actions: Action[]): string {
+  const action = actions[0];
+  if (!action) return "The policy engine took no action at this score.";
+  const what = action.kind === "block" ? "block" : "diversion";
+  const by = action.household ? "with the owner's approval" : "by itself";
+  if (action.status === "pending_approval") return `The policy engine is waiting for the owner before any ${what}.`;
+  if (action.status === "rejected") return `The owner rejected the ${what}, so nothing was done.`;
+  const at = action.enforced_at ? ` at ${clockTime(action.enforced_at)}` : "";
+  const ended = action.ended_at ? ` It ended at ${clockTime(action.ended_at)}.` : "";
+  return `The policy engine set the ${what} ${by}${at}. It did not wait for this report.${ended}`;
+}
+
+export function Investigation(props: Props) {
+  const { report, actions, devices, busy, aiAvailable, newerEvidence, onInvestigate, onEvent } = props;
+  const check = actions[0]?.checks.at(-1);
+  const steps = (phase: string) => report.steps.filter((s) => s.phase === phase);
+  const { review } = report;
+
+  return (
+    <div className="investigation">
+      <div className="bar">
+        <h4>Investigation</h4>
+        <button type="button" disabled={busy !== null || report.ai_running} onClick={onInvestigate}>
+          {report.ai_running ? "AI is working" : "Investigate again"}
+        </button>
+      </div>
+      <p>
+        <strong>{report.made_by === "ai" ? `Written by AI (${report.model})` : "Written by fixed rules, not by AI"}</strong>
+        <span className="muted">
+          {" "}
+          at {clockTime(report.started_at)}, took {report.duration_ms} ms.
+        </span>
+      </p>
+      {report.ai_note && <p className="muted">{report.ai_note}</p>}
+      {report.ai_running && <p className="muted">The AI investigator is reading the evidence. The response is already done.</p>}
+      {newerEvidence && <p className="muted">Newer events came in after this report.</p>}
+
+      <ol className="loop">
+        <li>
+          <strong>Observe</strong>
+          {steps("observe").map((s, i) => (
+            <p key={i}>
+              {s.text} <EventLinks events={s.events} onEvent={onEvent} />
+            </p>
+          ))}
+        </li>
+        <li>
+          <strong>Investigate</strong>
+          {steps("investigate").map((s, i) => (
+            <p key={i}>
+              <code>{s.tool}</code> {s.text}
+            </p>
+          ))}
+        </li>
+        <li>
+          <strong>Decide</strong>
+          <p>
+            Recommendation: {inWords(report.recommended_action)}, for {addressName(report.target_ip, devices)}.
+          </p>
+          <p className={review.accepted ? "" : "flag"}>
+            Policy engine {review.accepted ? "accepted" : "refused"} it. {review.reason}
+          </p>
+        </li>
+        <li>
+          <strong>Act</strong>
+          <p>{whatWasDone(actions)}</p>
+        </li>
+        <li>
+          <strong>Verify</strong>
+          {check ? (
+            <p>
+              Test request expected {check.expected}, got {check.actual}. {check.passed ? "Confirmed." : "Not confirmed."}{" "}
+              <EventLinks events={[check.event]} onEvent={onEvent} />
+            </p>
+          ) : (
+            <p>Nothing to test, because nothing was enforced.</p>
+          )}
+        </li>
+      </ol>
+
+      <h4>Summary</h4>
+      <Claims claims={report.summary} onEvent={onEvent} />
+      <p>Confidence: {report.confidence}</p>
+      <h4>What is uncertain</h4>
+      <Claims claims={report.uncertain} onEvent={onEvent} />
+      <details>
+        <summary>Affected devices and timeline in this report</summary>
+        {report.affected_devices.length > 0 && (
+          <Claims
+            claims={report.affected_devices.map((d) => ({ ...d, text: `${addressName(d.ip, devices)}. ${d.text}` }))}
+            onEvent={onEvent}
+          />
+        )}
+        <Claims claims={report.timeline} onEvent={onEvent} />
+      </details>
+      {!aiAvailable && report.made_by === "rules" && (
+        <p className="muted">The AI can only read evidence and recommend. Fixed rules decide, with or without it.</p>
+      )}
+    </div>
+  );
+}
