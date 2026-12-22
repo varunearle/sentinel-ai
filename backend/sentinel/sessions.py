@@ -15,10 +15,20 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from .attacker import Attacker
 from .checks import CheckResult, check_device
 from .config import Settings
+from .detection import Detector, Expectations
+from .deception import Honeytoken
 from .discovery import Found, discover, sweep_addresses
-from .home import REGISTERED_MACS, Home
+from .home import (
+    DECOY_MACS,
+    EXPECTED_OUTBOUND,
+    EXPECTED_TRAFFIC,
+    REGISTERED_MACS,
+    SHARED_DEVICES,
+    Home,
+)
 from .network import now_iso
 from .store import Store
 
@@ -53,6 +63,28 @@ class RateLimiter:
         self._hits = {k: h for k, h in self._hits.items() if h and h[-1] > cutoff}
 
 
+def expectations_for(home: Home) -> Expectations:
+    """The owner's idea of normal traffic, turned into this lab's addresses."""
+    return Expectations(
+        pairs=frozenset(
+            (home.ip(src), home.ip(dst)) for src, dsts in EXPECTED_TRAFFIC.items() for dst in dsts
+        ),
+        shared=frozenset(home.ip(key) for key in SHARED_DEVICES),
+        outbound=frozenset((home.ip(key), ip) for key, ip in EXPECTED_OUTBOUND),
+        decoys=frozenset(home.ip(k) for k, h in home.hosts.items() if h.mac in DECOY_MACS),
+    )
+
+
+class World:
+    """Everything a reset replaces: the home, its watcher and the attacker."""
+
+    def __init__(self) -> None:
+        self.home = Home(random.SystemRandom())
+        self.detector = Detector(expectations_for(self.home), self.home.honeytokens)
+        self.home.gateway.on_event = self.detector.observe
+        self.attacker = Attacker(self.home.link("attacker"))
+
+
 @dataclass
 class Lab:
     id: str
@@ -61,7 +93,11 @@ class Lab:
     last_seen: float
     generation: int = 1
     scans: int = 0
-    home: Home = field(default_factory=lambda: Home(random.SystemRandom()))
+    world: World = field(default_factory=World)
+
+    @property
+    def home(self) -> Home:
+        return self.world.home
 
 
 class LabManager:
@@ -106,7 +142,7 @@ class LabManager:
     def reset(self, lab: Lab) -> None:
         """Start the same lab again with new addresses and no records."""
         self._store.delete_lab(lab.id)
-        lab.home = Home(random.SystemRandom())
+        lab.world = World()
         lab.scans = 0
         lab.generation += 1
 
@@ -151,6 +187,18 @@ class LabManager:
                 lab.home.run_next_routine()
                 self._save_events(lab)
 
+    def attack(self, lab: Lab, step: str) -> None:
+        lab.home.set_connected("attacker", True)
+        lab.world.attacker.run(step)
+        self._save_events(lab)
+
+    def run_scenario(self, lab: Lab, name: str) -> None:
+        if name == "guest":
+            lab.home.run_guest_visit()
+        else:
+            lab.home.run_unknown_upload()
+        self._save_events(lab)
+
     def scan(self, lab: Lab) -> dict[str, Any]:
         gateway = lab.home.gateway
         link = gateway.scanner_link()
@@ -182,6 +230,7 @@ class LabManager:
             device.mac: {
                 **asdict(device),
                 "registered": device.mac in REGISTERED_MACS,
+                "decoy": device.mac in DECOY_MACS,
                 "answered_last_scan": True,
                 "first_seen": before.get(device.mac, {}).get("first_seen", scanned_at),
                 "last_seen": scanned_at,
@@ -198,7 +247,13 @@ class LabManager:
 
     def _save_events(self, lab: Lab) -> int:
         events = lab.home.gateway.drain_events()
-        self._store.add_events(lab.id, events)
+        detector = lab.world.detector
+        if detector.update():
+            self._store.save_incidents(lab.id, detector.reports())
+        self._store.save_honeytokens(
+            lab.id, [(t.sha256, _token_row(t)) for t in lab.home.honeytokens.take_changed()]
+        )
+        self._store.add_events(lab.id, events, detector.cited_events())
         return len(events)
 
     def event(self, lab: Lab, seq: int) -> dict[str, Any] | None:
@@ -216,8 +271,15 @@ class LabManager:
             ],
             "devices": self._store.devices(lab.id),
             "last_scan": self._store.last_scan(lab.id),
+            "incidents": self._store.incidents(lab.id),
+            "honeytokens": self._store.honeytokens(lab.id),
+            "attacker": lab.world.attacker.state(),
             "events": self._store.events_after(lab.id, after),
         }
+
+
+def _token_row(token: Honeytoken) -> dict[str, Any]:
+    return {k: v for k, v in asdict(token).items() if k != "sha256"}
 
 
 def _check_row(check: CheckResult) -> dict[str, Any]:

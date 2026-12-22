@@ -17,24 +17,25 @@ def scan(home: Home) -> dict:
     gateway = home.gateway
     link = gateway.scanner_link()
     found = discover(link, gateway.lease_hostname)
-    return {d.type if d.hostname != "guest-phone" else "guest": (d, check_device(link, d)) for d in found}
+    names = {"guest-phone": "guest", "labcam-2": "decoy"}
+    return {names.get(d.hostname, d.type): (d, check_device(link, d)) for d in found}
 
 
 def results(checks) -> dict[str, str]:
     return {c.rule.id: c.result for c in checks}
 
 
-@pytest.mark.parametrize("module", ["discovery.py", "checks.py"])
+@pytest.mark.parametrize("module", ["discovery.py", "checks.py", "attacker.py"])
 def test_scanner_code_cannot_see_the_device_definitions(module):
     tree = ast.parse((Path(sentinel.__file__).parent / module).read_text())
     imported = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     imported |= {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
-    assert not any("home" in (name or "") for name in imported)
+    assert not any(bad in (name or "") for name in imported for bad in ("home", "deception"))
 
 
-def test_finds_the_six_connected_devices():
+def test_finds_every_connected_device():
     found = scan(Home(random.Random(1)))
-    assert set(found) == {"hub", "camera", "lock", "bulb", "speaker", "phone"}
+    assert set(found) == {"hub", "camera", "decoy", "lock", "bulb", "speaker", "phone"}
 
 
 @pytest.mark.parametrize("seed", range(20))
@@ -71,6 +72,7 @@ def test_check_results_for_every_device():
     actual = {kind: tuple(results(checks)[n] for n in names) for kind, (_, checks) in found.items()}
     assert actual == {
         "camera": (FOUND, PASSED, FOUND, FOUND),
+        "decoy": (FOUND, PASSED, FOUND, FOUND),  # the same as the camera it copies
         "bulb": (NOT_APPLICABLE, FOUND, FOUND, PASSED),
         "speaker": (PASSED, PASSED, PASSED, FOUND),
         "lock": (PASSED, PASSED, PASSED, PASSED),

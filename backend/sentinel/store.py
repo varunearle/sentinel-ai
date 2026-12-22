@@ -4,7 +4,7 @@ Labs live in memory, so records from an earlier process belong to nobody. The
 store therefore starts empty each time.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import asdict
 from typing import Any
 
@@ -28,6 +28,7 @@ from .network import Event
 MAX_EVENTS_PER_LAB = 5000
 MAX_EVENTS_PER_READ = 500
 MAX_EVENTS_FIRST_READ = 200
+MAX_NUMBERED_ROWS = 20
 
 metadata = MetaData()
 
@@ -49,6 +50,7 @@ events_table = Table(
     Column("auth", String, nullable=False),
     Column("outcome", String, nullable=False),
     Column("status", Integer),
+    Column("token_sha256", String),
     Column("source_type", String, nullable=False),
 )
 devices_table = Table(
@@ -65,7 +67,22 @@ scans_table = Table(
     Column("number", Integer, primary_key=True),
     Column("data", JSON, nullable=False),
 )
-ALL_TABLES = (events_table, devices_table, scans_table)
+incidents_table = Table(
+    "incidents",
+    metadata,
+    Column("lab_id", String, primary_key=True),
+    Column("number", Integer, primary_key=True),
+    Column("data", JSON, nullable=False),
+)
+honeytokens_table = Table(
+    "honeytokens",
+    metadata,
+    Column("lab_id", String, primary_key=True),
+    Column("number", Integer, primary_key=True),
+    Column("sha256", String, nullable=False),
+    Column("data", JSON, nullable=False),
+)
+ALL_TABLES = (events_table, devices_table, scans_table, incidents_table, honeytokens_table)
 
 
 class Store:
@@ -78,17 +95,23 @@ class Store:
     def close(self) -> None:
         self._engine.dispose()
 
-    def add_events(self, lab_id: str, events: Sequence[Event]) -> None:
+    def add_events(
+        self, lab_id: str, events: Sequence[Event], cited: Collection[int] = ()
+    ) -> None:
+        """Save events and drop the oldest, except those an incident cites."""
         if not events:
             return
         oldest_kept = events[-1].seq - MAX_EVENTS_PER_LAB
         with self._engine.begin() as db:
             db.execute(insert(events_table), [{"lab_id": lab_id, **asdict(e)} for e in events])
-            db.execute(
-                delete(events_table).where(
-                    events_table.c.lab_id == lab_id, events_table.c.seq <= oldest_kept
+            if oldest_kept > 0:
+                db.execute(
+                    delete(events_table).where(
+                        events_table.c.lab_id == lab_id,
+                        events_table.c.seq <= oldest_kept,
+                        events_table.c.seq.not_in(cited),
+                    )
                 )
-            )
 
     def events_after(self, lab_id: str, after: int) -> list[dict[str, Any]]:
         """Oldest first. With after=0, the most recent events."""
@@ -140,6 +163,45 @@ class Store:
         )
         with self._engine.connect() as db:
             return db.execute(query).scalar()
+
+    def save_incidents(self, lab_id: str, incidents: Sequence[dict[str, Any]]) -> None:
+        rows = [{"lab_id": lab_id, "number": i["number"], "data": i} for i in incidents]
+        self._replace(incidents_table, lab_id, rows)
+
+    def incidents(self, lab_id: str) -> list[dict[str, Any]]:
+        return self._numbered(incidents_table, lab_id)
+
+    def save_honeytokens(
+        self, lab_id: str, tokens: Sequence[tuple[str, dict[str, Any]]]
+    ) -> None:
+        """Add or update. Each entry is a fingerprint and what the owner may see."""
+        rows = [
+            {"lab_id": lab_id, "number": data["number"], "sha256": sha256, "data": data}
+            for sha256, data in tokens
+        ]
+        if rows:
+            with self._engine.begin() as db:
+                db.execute(insert(honeytokens_table).prefix_with("OR REPLACE"), rows)
+
+    def honeytokens(self, lab_id: str) -> list[dict[str, Any]]:
+        """The newest ones, oldest first."""
+        return self._numbered(honeytokens_table, lab_id)
+
+    def _replace(self, table: Table, lab_id: str, rows: list[dict[str, Any]]) -> None:
+        with self._engine.begin() as db:
+            db.execute(delete(table).where(table.c.lab_id == lab_id))
+            if rows:
+                db.execute(insert(table), rows)
+
+    def _numbered(self, table: Table, lab_id: str) -> list[dict[str, Any]]:
+        query = (
+            select(table.c.data)
+            .where(table.c.lab_id == lab_id)
+            .order_by(table.c.number.desc())
+            .limit(MAX_NUMBERED_ROWS)
+        )
+        with self._engine.connect() as db:
+            return list(db.execute(query).scalars())[::-1]
 
     def delete_lab(self, lab_id: str) -> None:
         with self._engine.begin() as db:

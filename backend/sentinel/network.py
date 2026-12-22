@@ -6,9 +6,10 @@ being recorded there. The gateway stamps the source address from the Link, so a
 sender cannot claim to be someone else.
 """
 
+import hashlib
 import random
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -26,6 +27,10 @@ class Request:
     path: str = "/"
     username: str | None = None
     password: str | None = field(default=None, repr=False)
+    token: str | None = field(default=None, repr=False)
+    # Stamped by the gateway on delivery. Whatever a sender puts here is replaced.
+    source_ip: str | None = None
+    event_seq: int | None = None
 
 
 @dataclass(frozen=True)
@@ -70,6 +75,7 @@ class Event:
     auth: str  # "none", "accepted" or "rejected"
     outcome: str  # "answered", "timeout", "closed" or "tls_failed"
     status: int | None
+    token_sha256: str | None = None  # fingerprint only, never the token itself
     source_type: str = SOURCE_TYPE
 
 
@@ -85,12 +91,44 @@ class Reply:
         return self.outcome == "answered"
 
 
+@dataclass(frozen=True)
+class Passage:
+    """What a policy may look at before a request is delivered."""
+
+    origin: str
+    src_ip: str
+    dst_ip: str
+    protocol: str
+    port: int | None
+    method: str | None
+    path: str | None
+
+
+# Checkpoint 3 plugs in here. A policy sees every request before delivery and
+# returns a decision. Only "allow" exists today, so nothing is blocked yet.
+Policy = Callable[[Passage], str]
+
+
+def allow_everything(_passage: Passage) -> str:
+    return "allow"
+
+
+def fingerprint(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def is_inside(ip: str) -> bool:
+    return ip.startswith(SUBNET_PREFIX)
+
+
 def now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="milliseconds")
 
 
 def _auth_result(request: Request | None, response: Response | None) -> str:
-    if request is None or response is None or request.username is None:
+    if request is None or response is None:
+        return "none"
+    if request.username is None and request.token is None:
         return "none"
     if response.status == 401:
         return "rejected"
@@ -102,8 +140,11 @@ class Gateway:
         self._rng = rng
         self._hosts: dict[str, Host] = {}
         self._leases: dict[str, str] = {}  # mac -> ip, kept when a host leaves
+        self._outside: dict[str, Host] = {}  # stand-ins for internet servers
         self._pending: list[Event] = []
         self._seq = 0
+        self.policy: Policy = allow_everything
+        self.on_event: Callable[[Event], None] = lambda _event: None
 
     # Membership
 
@@ -115,6 +156,10 @@ class Gateway:
 
     def disconnect_host(self, mac: str) -> None:
         self._hosts = {ip: h for ip, h in self._hosts.items() if h.mac != mac}
+
+    def add_outside_server(self, ip: str, host: Host) -> None:
+        """A pretend internet server. Nothing ever leaves the simulation."""
+        self._outside[ip] = host
 
     def scanner_link(self) -> "Link":
         return Link(self, GATEWAY_IP, "scanner")
@@ -142,26 +187,42 @@ class Gateway:
         request: Request | None = None,
     ) -> Reply:
         """The single path between any two hosts."""
-        outcome, mac, response = self._deliver(link, dst_ip, port, tls, request)
-        self._seq += 1
-        self._pending.append(
-            Event(
-                seq=self._seq,
-                ts=now_iso(),
+        decision = self.policy(
+            Passage(
                 origin=link.origin,
                 src_ip=link.ip,
                 dst_ip=dst_ip,
                 protocol=protocol,
                 port=port,
-                tls=tls,
                 method=request.method if request else None,
                 path=request.path if request else None,
-                username=request.username if request else None,
-                auth=_auth_result(request, response),
-                outcome=outcome,
-                status=response.status if response else None,
             )
         )
+        if decision != "allow":
+            raise NotImplementedError(f"the gateway cannot {decision} yet")
+        self._seq += 1
+        if request:
+            request = replace(request, source_ip=link.ip, event_seq=self._seq)
+        outcome, mac, response = self._deliver(link, dst_ip, port, tls, request)
+        event = Event(
+            seq=self._seq,
+            ts=now_iso(),
+            origin=link.origin,
+            src_ip=link.ip,
+            dst_ip=dst_ip,
+            protocol=protocol,
+            port=port,
+            tls=tls,
+            method=request.method if request else None,
+            path=request.path if request else None,
+            username=request.username if request else None,
+            auth=_auth_result(request, response),
+            outcome=outcome,
+            status=response.status if response else None,
+            token_sha256=fingerprint(request.token) if request and request.token else None,
+        )
+        self._pending.append(event)
+        self.on_event(event)
         return Reply(outcome, self._seq, mac, response)
 
     def _deliver(
@@ -173,7 +234,7 @@ class Gateway:
         request: Request | None,
     ) -> tuple[str, str | None, Response | None]:
         sender_online = link.origin == "scanner" or link.ip in self._hosts
-        host = self._hosts.get(dst_ip) if sender_online else None
+        host = (self._hosts.get(dst_ip) or self._outside.get(dst_ip)) if sender_online else None
         if host is None:
             return "timeout", None, None
         if port is None:

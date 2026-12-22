@@ -5,6 +5,7 @@ import ipaddress
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from enum import StrEnum
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
@@ -26,6 +27,18 @@ MAX_BODY_BYTES = 2048
 class Connection(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     connected: bool
+
+
+class Step(StrEnum):
+    scan = "scan"
+    password = "password"
+    files = "files"
+    token = "token"
+
+
+class Scenario(StrEnum):
+    guest = "guest"
+    outbound = "outbound"
 
 
 def problem(status: int, code: str, message: str) -> HTTPException:
@@ -157,6 +170,28 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         if not app.state.limiter.allow(f"scan:{lab.id}", config.scans_per_minute_per_lab):
             raise problem(429, "too_many_scans", "Too many scans. Wait a minute and try again.")
         app.state.labs.scan(lab)
+        return app.state.labs.state(lab, after)
+
+    def limit_actions(request: Request, lab: Lab) -> None:
+        limit_or_refuse(request, f"actions:{lab.id}", config.actions_per_minute_per_lab)
+        limit_or_refuse(
+            request, f"actions-from:{lab.client}", config.actions_per_minute_per_client
+        )
+
+    @app.post("/api/attack/{step}")
+    async def attack(
+        request: Request, lab: CurrentLab, step: Step, after: After = 0
+    ) -> dict[str, Any]:
+        limit_actions(request, lab)
+        app.state.labs.attack(lab, step.value)
+        return app.state.labs.state(lab, after)
+
+    @app.post("/api/scenario/{name}")
+    async def scenario(
+        request: Request, lab: CurrentLab, name: Scenario, after: After = 0
+    ) -> dict[str, Any]:
+        limit_actions(request, lab)
+        app.state.labs.run_scenario(lab, name.value)
         return app.state.labs.state(lab, after)
 
     @app.post("/api/home/{key}/connection")

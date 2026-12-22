@@ -1,0 +1,325 @@
+"""Turns gateway events into incidents with a score that can be checked by hand.
+
+Everything one source does belongs to one incident. Each event supports only one
+scored signal, so a login attempt on the decoy is not also counted as a failed
+login and as unexpected traffic. Rules describe behaviour. They do not prove
+that a device is compromised.
+
+The weights are design choices from the project brief, not validated values.
+"""
+
+from collections import defaultdict, deque
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+from .deception import Honeytoken, Honeytokens
+from .network import Event, is_inside
+
+SCAN_ADDRESSES, SCAN_SECONDS = 10, 60
+FAILED_LOGINS, FAILED_SECONDS = 5, 120
+TOKEN_MINIMUM_SCORE = 80
+
+EVENTS_KEPT_PER_KIND = 400
+FIRST_EVENTS_KEPT = 100
+EVENTS_CITED = 50
+TIMELINE_START, TIMELINE_END = 15, 25
+
+
+@dataclass(frozen=True)
+class Rule:
+    id: str
+    title: str
+    weight: int
+    when: str
+
+
+RULES = (
+    Rule(
+        "token_reuse",
+        "Honeytoken reuse",
+        0,
+        f"A honeytoken was used. This sets the score to at least {TOKEN_MINIMUM_SCORE}.",
+    ),
+    Rule("decoy_contact", "Decoy contact", 25, "A login or file request reached the decoy."),
+    Rule(
+        "scanning",
+        "Network scanning",
+        15,
+        f"{SCAN_ADDRESSES} or more addresses probed within {SCAN_SECONDS} seconds.",
+    ),
+    Rule(
+        "failed_logins",
+        "Repeated login failures",
+        15,
+        f"{FAILED_LOGINS} or more rejected logins within {FAILED_SECONDS} seconds.",
+    ),
+    Rule(
+        "outbound",
+        "Unusual outbound traffic",
+        15,
+        "A device contacted an internet server it does not normally use.",
+    ),
+    Rule(
+        "unexpected",
+        "Unexpected device-to-device traffic",
+        10,
+        "Two devices talked that normally do not.",
+    ),
+)
+
+BANDS = ((75, "critical"), (50, "high"), (25, "alert"), (0, "monitor"))
+
+
+@dataclass(frozen=True)
+class Expectations:
+    """What normal looks like in this home, by address."""
+
+    pairs: frozenset[tuple[str, str]]
+    shared: frozenset[str]
+    outbound: frozenset[tuple[str, str]]
+    decoys: frozenset[str]
+
+    def is_normal(self, event: Event) -> bool:
+        if not is_inside(event.dst_ip):
+            return (event.src_ip, event.dst_ip) in self.outbound
+        return event.dst_ip in self.shared or (event.src_ip, event.dst_ip) in self.pairs
+
+
+@dataclass(eq=False)
+class Case:
+    """All notable events from one source, or from sources sharing a token."""
+
+    sources: list[str]
+    number: int | None = None
+    kinds: dict[str, list[Event]] = field(default_factory=lambda: defaultdict(list))
+    totals: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    reached: set[str] = field(default_factory=set)  # thresholds stay reached
+
+    def add(self, kind: str, event: Event) -> None:
+        self.totals[kind] += 1
+        self.kinds[kind].append(event)
+        self._trim(kind)
+
+    def absorb(self, other: "Case") -> None:
+        for kind, events in other.kinds.items():
+            self.kinds[kind] = sorted([*self.kinds[kind], *events], key=lambda e: e.seq)
+            self.totals[kind] += other.totals[kind]
+            self._trim(kind)
+        self.reached |= other.reached
+        self.sources.extend(other.sources)
+
+    def _trim(self, kind: str) -> None:
+        """Keep how it started and what is happening now."""
+        extra = len(self.kinds[kind]) - EVENTS_KEPT_PER_KIND
+        if extra > 0:
+            del self.kinds[kind][FIRST_EVENTS_KEPT : FIRST_EVENTS_KEPT + extra]
+
+
+class Detector:
+    def __init__(self, normal: Expectations, tokens: Honeytokens) -> None:
+        self._normal = normal
+        self._tokens = tokens
+        self._cases: dict[str, Case] = {}  # source address -> case
+        self._changed: set[Case] = set()
+        self._reports: dict[int, dict[str, Any]] = {}  # incident number -> report
+        self._next_number = 1
+
+    def observe(self, event: Event) -> None:
+        kind = self._kind(event)
+        if kind is None:
+            return
+        case = self._cases.setdefault(event.src_ip, Case([event.src_ip]))
+        token = self._tokens.find(event.token_sha256)
+        if token:
+            self._tokens.record_use(token, event.seq)
+            case = self._join_token_owner(case, token)
+        case.add(kind, event)
+        self._changed.add(case)
+
+    def _kind(self, event: Event) -> str | None:
+        """The one thing this event is evidence of, most specific first."""
+        if event.origin == "scanner":
+            return None  # stamped by the gateway, so a device cannot claim it
+        if self._tokens.find(event.token_sha256):
+            return "token_reuse"
+        is_probe = event.protocol != "http" or event.path == "/info"
+        if event.dst_ip in self._normal.decoys and not is_probe:
+            return "decoy_contact"
+        if not is_inside(event.dst_ip):
+            return None if self._normal.is_normal(event) else "outbound"
+        if event.auth == "rejected":
+            return "failed_logins"
+        if is_probe:
+            return "scanning"
+        return None if self._normal.is_normal(event) else "unexpected"
+
+    def _join_token_owner(self, case: Case, token: Honeytoken) -> Case:
+        """Link the device that uses a token to the one that took it."""
+        owner = self._cases.get(token.source_ip)
+        if owner is None or owner is case:
+            return case
+        numbers = [c.number for c in (owner, case) if c.number is not None]
+        for number in numbers:
+            self._reports.pop(number, None)
+        owner.number = min(numbers, default=None)
+        owner.absorb(case)
+        for source in case.sources:
+            self._cases[source] = owner
+        self._changed.discard(case)
+        return owner
+
+    # Reports
+
+    def update(self) -> bool:
+        """Bring the reports up to date. True when any of them changed."""
+        changed, self._changed = self._changed, set()
+        updated = False
+        for case in sorted(changed, key=lambda c: c.sources[0]):
+            signals = self._signals(case)
+            if not signals:
+                continue
+            if case.number is None:
+                case.number = self._next_number
+                self._next_number += 1
+            self._reports[case.number] = self._report(case, case.number, signals)
+            updated = True
+        return updated
+
+    def reports(self) -> list[dict[str, Any]]:
+        return [self._reports[n] for n in sorted(self._reports)]
+
+    def cited_events(self) -> set[int]:
+        return {
+            seq
+            for report in self._reports.values()
+            for part in (*report["inputs"], *report["timeline"])
+            for seq in part["events"]
+        }
+
+    def _signals(self, case: Case) -> dict[str, list[Event]]:
+        """Which rules apply, and the events that belong to each."""
+        kinds = case.kinds
+        if _within(kinds["scanning"], lambda e: e.dst_ip, SCAN_ADDRESSES, SCAN_SECONDS):
+            case.reached.add("scanning")
+        if _within(kinds["failed_logins"], lambda e: e.seq, FAILED_LOGINS, FAILED_SECONDS):
+            case.reached.add("failed_logins")
+
+        signals = {k: kinds[k] for k in ("token_reuse", "decoy_contact", "outbound")}
+        unexpected = list(kinds["unexpected"])
+        for kind in ("scanning", "failed_logins"):
+            if kind in case.reached:
+                signals[kind] = kinds[kind]
+            else:
+                # Too few to be a pattern, but still odd between these devices.
+                unexpected += [
+                    e for e in kinds[kind] if e.protocol != "ping" and not self._normal.is_normal(e)
+                ]
+        signals["unexpected"] = sorted(unexpected, key=lambda e: e.seq)
+        return {k: events for k, events in signals.items() if events}
+
+    def _report(self, case: Case, number: int, signals: dict[str, list[Event]]) -> dict[str, Any]:
+        inputs = [_score_input(rule, signals.get(rule.id, []), case) for rule in RULES]
+        added = sum(i["points"] for i in inputs)
+        minimum = TOKEN_MINIMUM_SCORE if "token_reuse" in signals else 0
+        score = min(max(added, minimum), 100)
+        events = sorted((e for part in signals.values() for e in part), key=lambda e: e.seq)
+        timeline = self._timeline(signals)
+        omitted = max(0, len(timeline) - TIMELINE_START - TIMELINE_END)
+        if omitted:
+            timeline = [*timeline[:TIMELINE_START], *timeline[-TIMELINE_END:]]
+        return {
+            "number": number,
+            "title": next(r.title for r in RULES if r.id in signals),
+            "sources": list(case.sources),
+            "targets": sorted(
+                {e.dst_ip for rule, part in signals.items() if rule != "scanning" for e in part}
+            ),
+            "opened_at": events[0].ts,
+            "updated_at": events[-1].ts,
+            "score": score,
+            "added_points": added,
+            "minimum_score": minimum,
+            "severity": next(name for floor, name in BANDS if score >= floor),
+            "inputs": inputs,
+            "timeline": timeline,
+            "timeline_omitted": omitted,
+        }
+
+    def _timeline(self, signals: dict[str, list[Event]]) -> list[dict[str, Any]]:
+        """Neighbouring events of the same sort share one entry."""
+        ordered = sorted(
+            ((e, rule) for rule, events in signals.items() for e in events),
+            key=lambda pair: pair[0].seq,
+        )
+        groups: list[tuple[tuple[Any, ...], list[Event]]] = []
+        for event, rule in ordered:
+            sort: tuple[Any, ...] = (rule, event.src_ip)
+            if rule == "failed_logins":
+                sort = (*sort, event.dst_ip)
+            elif rule != "scanning":
+                sort = (*sort, event.dst_ip, event.path, event.auth, event.token_sha256)
+            if groups and groups[-1][0] == sort:
+                groups[-1][1].append(event)
+            else:
+                groups.append((sort, [event]))
+        return [self._entry(sort[0], events) for sort, events in groups]
+
+    def _entry(self, rule: str, events: list[Event]) -> dict[str, Any]:
+        first = events[0]
+        return {
+            "ts": first.ts,
+            "rule": rule,
+            "src_ip": first.src_ip,
+            "dst_ip": None if rule == "scanning" else first.dst_ip,
+            "text": self._describe(rule, events),
+            "events": [e.seq for e in events[:EVENTS_CITED]],
+            "event_count": len(events),
+        }
+
+    def _describe(self, rule: str, events: list[Event]) -> str:
+        first = events[0]
+        if rule == "scanning":
+            return f"Probed {len({e.dst_ip for e in events})} addresses"
+        if rule == "failed_logins":
+            return f"{len(events)} rejected login{'s' if len(events) > 1 else ''}"
+        result = first.auth if first.auth != "none" else "no login result"
+        token = self._tokens.find(first.token_sha256)
+        if token:
+            return f"Used honeytoken {token.number} on {first.path}, {result}"
+        if rule == "decoy_contact":
+            taken = [t.number for e in events if (t := self._tokens.issued_in(e.seq))]
+            if taken:
+                return f"Opened {first.path} and took honeytoken {', '.join(map(str, taken))}"
+            if first.path == "/login":
+                return f"Default login on the decoy, {result}"
+        return f"{first.method or first.protocol} {first.path or ''}".strip()
+
+
+def _score_input(rule: Rule, events: list[Event], case: Case) -> dict[str, Any]:
+    # Unexpected traffic borrows events from other kinds, so count those directly.
+    total = len(events) if rule.id == "unexpected" else case.totals[rule.id]
+    return {
+        "rule": rule.id,
+        "title": rule.title,
+        "when": rule.when,
+        "weight": rule.weight,
+        "seen": bool(events),
+        "points": rule.weight if events else 0,
+        "events": [e.seq for e in events[:EVENTS_CITED]],
+        "event_count": total if events else 0,
+    }
+
+
+def _within(events: list[Event], key: Callable[[Event], Any], needed: int, seconds: float) -> bool:
+    """Whether `needed` different keys appear inside any window of `seconds`."""
+    window: deque[tuple[float, Any]] = deque()
+    for event in events:
+        now = datetime.fromisoformat(event.ts).timestamp()
+        window.append((now, key(event)))
+        while window[0][0] < now - seconds:
+            window.popleft()
+        if len(window) >= needed and len({k for _, k in window}) >= needed:
+            return True
+    return False

@@ -42,16 +42,16 @@ def test_health(api):
 
 def test_new_lab_has_a_home_but_no_invented_inventory(api):
     body = state(api, start(api))
-    assert len(body["home"]) == 7
+    assert len(body["home"]) == 9
     assert (body["devices"], body["events"], body["last_scan"]) == ([], [], None)
 
 
 def test_scan_fills_the_inventory_from_stored_probes(api):
     visitor = start(api)
     body = api.post("/api/scan", headers=visitor).json()
-    assert body["last_scan"]["devices_answered"] == len(body["devices"]) == 6
+    assert body["last_scan"]["devices_answered"] == len(body["devices"]) == 7
     assert body["last_scan"]["probes_sent"] == len(body["events"])
-    camera = next(d for d in body["devices"] if d["type"] == "camera")
+    camera = next(d for d in body["devices"] if d["type"] == "camera" and not d["decoy"])
     finding = next(c for c in camera["checks"] if c["id"] == "default_password")
     event = api.get(f"/api/events/{finding['events'][0]}", headers=visitor).json()
     assert (event["dst_ip"], event["auth"]) == (camera["ip"], "accepted")
@@ -73,7 +73,7 @@ def test_unplugged_device_stays_listed_as_not_answering(api):
     api.post("/api/home/bulb/connection", json={"connected": False}, headers=visitor)
     devices = api.post("/api/scan", headers=visitor).json()["devices"]
     assert {d["type"]: d["answered_last_scan"] for d in devices}["bulb"] is False
-    assert sum(d["answered_last_scan"] for d in devices) == 5
+    assert sum(d["answered_last_scan"] for d in devices) == 6
 
 
 def test_guest_phone_is_flagged_as_unregistered(api):

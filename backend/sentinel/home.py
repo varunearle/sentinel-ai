@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .deception import Honeytokens, decoy_camera_handler
 from .network import Gateway, Host, Link, Request, Response, Service
 
 CAMERA_LOGIN = ("admin", "admin")  # left at the factory default on purpose
@@ -17,12 +18,17 @@ LOCK_LOGIN = ("owner", "lab-lock-7Qv2-Ridge")
 SPEAKER_LOGIN = ("owner", "lab-speaker-4Hx9-Cedar")
 HUB_LOGIN = ("owner", "lab-hub-8Tn3-Slate")
 
+# Pretend internet servers, on addresses reserved for documentation.
+SPEAKER_CLOUD_IP = "198.51.100.10"
+UNKNOWN_SERVER_IP = "203.0.113.50"
+
 
 def device_handler(
     server: str,
     info: Mapping[str, Any],
     pages: Mapping[str, Mapping[str, Any]],
     login: tuple[str, str] | None,
+    actions: Mapping[str, Callable[[], Mapping[str, Any]]] | None = None,
 ) -> Callable[[Request], Response]:
     """A small device web server. Pages need the login when one is set."""
 
@@ -38,16 +44,25 @@ def device_handler(
             if not allowed(request):
                 return Response(401, {}, server)
             return Response(200, pages[request.path], server)
+        if request.method == "POST" and actions and request.path in actions:
+            if not allowed(request):
+                return Response(401, {}, server)
+            return Response(200, actions[request.path](), server)
         return Response(404, {}, server)
 
     return handle
 
 
-def build_hosts() -> tuple[Host, ...]:
+def build_hosts(honeytokens: Honeytokens | None = None) -> tuple[Host, ...]:
     camera = device_handler(
         "LabCam-httpd",
         {"type": "camera", "model": "LabCam C1", "firmware": "1.2.0"},
-        {"/snapshot": {"image": "simulated frame"}, "/status": {"recording": True}},
+        {
+            "/snapshot": {"image": "simulated frame"},
+            "/status": {"recording": True},
+            "/files": {"files": ["motion-log.txt"]},
+            "/files/motion-log.txt": {"text": "No motion recorded."},
+        },
         CAMERA_LOGIN,
     )
     lock = device_handler(
@@ -55,12 +70,21 @@ def build_hosts() -> tuple[Host, ...]:
         {"type": "lock", "model": "LabLock L2", "firmware": "3.1.4"},
         {"/status": {"locked": True}},
         LOCK_LOGIN,
+        # Needs the owner's login. A token alone never opens it.
+        {"/unlock": lambda: {"locked": True, "note": "the lab lock never opens"}},
     )
+    bulb_state = {"on": True, "brightness": 70}
+
+    def toggle_bulb() -> Mapping[str, Any]:
+        bulb_state["on"] = not bulb_state["on"]
+        return bulb_state
+
     bulb = device_handler(
         "LabBulb-httpd",
         {"type": "bulb", "model": "LabBulb B1", "firmware": "2.0.1"},
-        {"/state": {"on": True, "brightness": 70}},
+        {"/state": bulb_state},
         None,  # no login at all, on purpose
+        {"/toggle": toggle_bulb},
     )
     speaker = device_handler(
         "LabSpeaker-httpd",
@@ -74,27 +98,39 @@ def build_hosts() -> tuple[Host, ...]:
         {"/status": {"automations": 3}},
         HUB_LOGIN,
     )
+    decoy = decoy_camera_handler(honeytokens or Honeytokens())
     # 02:... addresses are locally administered, so they name no real vendor.
     return (
         Host("hub", "Home hub", "02:5e:00:00:00:10", "labhub", (Service(443, True, hub),)),
         Host("camera", "Smart camera", "02:5e:00:00:00:21", "labcam", (Service(80, False, camera),)),
+        Host("decoy_camera", "Decoy camera", "02:5e:00:00:00:27", "labcam-2", (Service(80, False, decoy),)),
         Host("lock", "Smart lock", "02:5e:00:00:00:22", "lablock", (Service(443, True, lock),)),
         Host("bulb", "Smart bulb", "02:5e:00:00:00:23", "labbulb", (Service(80, False, bulb),)),
         Host("speaker", "Smart speaker", "02:5e:00:00:00:24", "labspeaker", (Service(8443, True, speaker),)),
         Host("owner_phone", "Owner's phone", "02:5e:00:00:00:50", "owner-phone"),
         Host("guest_phone", "Guest phone", "02:5e:00:00:00:51", "guest-phone"),
+        Host("attacker", "Attacker's laptop", "02:5e:00:00:00:66", "laptop"),
     )
 
 
 # Hardware addresses the owner has registered. Anything else is unknown.
-REGISTERED_MACS = frozenset(h.mac for h in build_hosts() if h.key != "guest_phone")
-STARTS_DISCONNECTED = ("guest_phone",)
+STARTS_DISCONNECTED = ("guest_phone", "attacker")
+REGISTERED_MACS = frozenset(h.mac for h in build_hosts() if h.key not in STARTS_DISCONNECTED)
+DECOY_MACS = frozenset(h.mac for h in build_hosts() if h.key == "decoy_camera")
+
+# Who normally talks to whom. The bulb is shared by everyone in the house.
+EXPECTED_TRAFFIC = {
+    "owner_phone": ("hub", "camera", "lock", "bulb", "speaker"),
+    "hub": ("camera", "lock", "bulb", "speaker"),
+}
+SHARED_DEVICES = ("bulb",)
+EXPECTED_OUTBOUND = (("speaker", SPEAKER_CLOUD_IP),)
 
 
 @dataclass(frozen=True)
 class Routine:
     sender: str
-    target: str
+    target: str  # a device key, or the address of an internet server
     port: int
     tls: bool
     path: str
@@ -108,13 +144,15 @@ NORMAL_ROUTINES = (
     Routine("hub", "speaker", 8443, True, "/volume", SPEAKER_LOGIN),
     Routine("owner_phone", "hub", 443, True, "/status", HUB_LOGIN),
     Routine("hub", "bulb", 80, False, "/state", None),
+    Routine("speaker", SPEAKER_CLOUD_IP, 443, True, "/news", None),
 )
 
 
 class Home:
     def __init__(self, rng: random.Random) -> None:
         self.gateway = Gateway(rng)
-        self.hosts = {h.key: h for h in build_hosts()}
+        self.honeytokens = Honeytokens()
+        self.hosts = {h.key: h for h in build_hosts(self.honeytokens)}
         self._links: dict[str, Link] = {}
         self._online: set[str] = set()
         self._next_routine = 0
@@ -123,6 +161,17 @@ class Home:
             self.set_connected(key, True)
         for key in STARTS_DISCONNECTED:
             self.set_connected(key, False)
+        for ip, page in ((SPEAKER_CLOUD_IP, "/news"), (UNKNOWN_SERVER_IP, "/collect")):
+            server = device_handler("web", {}, {page: {}}, None)
+            self.gateway.add_outside_server(
+                ip, Host(ip, ip, "", ip, (Service(443, True, server),))
+            )
+
+    def ip(self, key: str) -> str:
+        return self._links[key].ip
+
+    def link(self, key: str) -> Link:
+        return self._links[key]
 
     def is_connected(self, key: str) -> bool:
         return key in self._online
@@ -148,8 +197,27 @@ class Home:
     def _send(self, routine: Routine) -> None:
         username, password = routine.login or (None, None)
         self._links[routine.sender].request(
-            self._links[routine.target].ip,
+            self._links[routine.target].ip if routine.target in self._links else routine.target,
             routine.port,
             Request("GET", routine.path, username, password),
             tls=routine.tls,
+        )
+
+    # Scenarios a visitor can start
+
+    def run_guest_visit(self) -> None:
+        """A guest uses the bulb and mistypes the speaker's password twice."""
+        self.set_connected("guest_phone", True)
+        guest = self._links["guest_phone"]
+        bulb, speaker = self.ip("bulb"), self.ip("speaker")
+        guest.request(bulb, 80, Request("GET", "/state"), tls=False)
+        guest.request(bulb, 80, Request("POST", "/toggle"), tls=False)
+        for typo in ("lab-speaker-4Hx9-Ceder", "lab-speaker-4Hx9-cedar"):
+            guest.request(speaker, 8443, Request("POST", "/login", "owner", typo), tls=True)
+
+    def run_unknown_upload(self) -> None:
+        """The speaker contacts a server it has never needed."""
+        self.set_connected("speaker", True)
+        self._links["speaker"].request(
+            UNKNOWN_SERVER_IP, 443, Request("GET", "/collect"), tls=True
         )
