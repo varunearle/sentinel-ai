@@ -124,6 +124,12 @@ This part was added after the v1.0 tag, on the same day, when a Google key was s
 - That check showed one flaw: step "Investigate" was empty when the AI looked up nothing. The page now says so. After the
   fix, 367 of 367 [backend tests](checkpoint-5/backend-tests-ai.txt) and 54 of 54
   [browser tests](checkpoint-5/browser-tests-local-ai.txt) passed on our computer.
+- **Reports often refused, found after v2.1 was published.** Of the first 6 runs we checked on the live site, 2 reports came
+  from the AI. A check with the real key, 6 simulated attacks on our computer, gave 1 of 6 accepted. Causes: Google
+  answered 503, high demand (4 of 6), and one report broke size rules the AI was never told (68 events in one statement,
+  nothing under "uncertain"). Now the AI is told these rules, a statement may cite up to 200 events, each still checked,
+  and a 503 is tried again up to four times. The same check then gave **6 of 6 accepted**, in 4 of them after a 503.
+  Six runs are too few for an exact rate, and when Google stays overloaded the fixed rules still write the report.
 - Three reports show that it works. They do not measure how good or how reliable the AI is.
 - **Anthropic: NOT RUN** with a real key.
 
