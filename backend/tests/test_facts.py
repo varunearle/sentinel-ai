@@ -102,6 +102,34 @@ def test_claims_without_a_record_are_refused(diverted, text):
     assert find_problem(text.format(**words(diverted)), case_of(diverted))
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Without question the owner approved it and the camera is compromised.",
+        "It could be anyone, but they logged in to the camera and the lock was unlocked.",
+        "Your whole home is hacked and the door was opened, call us if unsure.",
+        "Verify your account at http://evil.example/login now.",
+        "Write to help@evil.example about this.",
+        "Call +1 555 010 0100 about this.",
+        "The camera let the attacker in.",
+        "The attacker is now inside {camera}.",
+        "The attacker viewed the files on {camera}.",
+        "a. " * 40,
+    ],
+)
+def test_one_careful_word_does_not_excuse_the_rest(diverted, text):
+    """Found by the security review."""
+    assert find_problem(text.format(**words(diverted)), case_of(diverted), uncertain=True)
+
+
+def test_hidden_characters_do_not_hide_a_claim(diverted):
+    case = case_of(diverted)
+    good = investigate_by_rules(case, Notebook())
+    line = {"text": "The source was\u200bblocked and is\u200bsafe.", "events": good["summary"][0]["events"]}
+    with pytest.raises(ReportRejected):
+        check_report({**good, "summary": [line]}, case, set(case.events))
+
+
 def test_the_same_claims_pass_once_the_record_shows_them(visitor):
     visitor.attack()
     case = case_of(visitor)

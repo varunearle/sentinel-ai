@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .defence import RECOMMENDATIONS
 from .detection import response_level
-from .facts import find_problem
+from .facts import Facts
 
 MAX_TEXT = 120  # longest piece of recorded text an investigator is shown
 MAX_EVENTS_LISTED = 40
@@ -226,10 +226,12 @@ def check_report(raw: Any, case: CaseFile, stored: Collection[int]) -> dict[str,
     if invented := sorted(cited - (set(case.events) & set(stored))):
         listed = ", ".join(map(str, invented[:5]))
         raise ReportRejected(f"it cited events that are not part of this incident ({listed})")
+    facts = Facts(case)
     for part in parts:
         about = part.ip if isinstance(part, AffectedDevice) else None
         uncertain = any(part is u for u in report.uncertain)
-        if problem := find_problem(part.text, case, part.events, about, uncertain):
+        # What is shown is what has to be checked. Hidden characters could split a word.
+        if problem := facts.problem(_plain(part.text), part.events, about, uncertain):
             raise ReportRejected(problem)
     shown = report.model_dump()
     for part in (*shown["summary"], *shown["timeline"], *shown["affected_devices"], *shown["uncertain"]):
@@ -250,7 +252,11 @@ def cited_in(raw: Any) -> set[int]:
 
 
 def _plain(text: str) -> str:
-    kept = "".join(c if unicodedata.category(c)[0] != "C" else " " for c in text)
+    # Printable text has no control or hidden characters, so the slow way can be skipped.
+    kept = text if text.isprintable() else "".join(
+        c if unicodedata.category(c)[0] != "C" else " " for c in text
+    )
+    kept = " ".join(kept.split())
     return kept.replace(" \u2014 ", ", ").replace("\u2014", ", ").strip()
 
 

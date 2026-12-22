@@ -127,7 +127,7 @@ def test_the_investigator_has_no_way_to_act():
         "agent.py": {
             "defence": {"RECOMMENDATIONS"},
             "detection": {"response_level"},
-            "facts": {"find_problem"},
+            "facts": {"Facts"},
         },
         "facts.py": {},
         "llm.py": {

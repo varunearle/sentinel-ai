@@ -17,10 +17,13 @@ class Settings:
     active_seconds: int = 30
     evictable_after_seconds: int = 5 * 60
     max_labs: int = 100
-    # Generous, because a whole venue can share one public address.
-    max_labs_per_client: int = 40
+    # Generous, because a whole venue can share one public address: a class of 40 can
+    # open the page together and some can reload. The price is that one stranger can
+    # hold 60 of the 100 labs, but never all, and when labs run out the address
+    # holding the most gives way first.
+    max_labs_per_client: int = 60
 
-    new_labs_per_minute: int = 20
+    new_labs_per_minute: int = 60  # per address, about 1 s of work for this server
     # Requests without a valid lab. Visitors with a lab use the lab's own limit,
     # so a stranger on the same Wi-Fi cannot lock them out.
     anonymous_per_minute_per_client: int = 300
@@ -29,6 +32,7 @@ class Settings:
     # Costly requests, limited per address across all of its labs.
     scans_per_minute_per_client: int = 60
     full_reads_per_minute_per_client: int = 200
+    resets_per_minute_per_client: int = 100
     # Attacker steps and scenarios.
     actions_per_minute_per_lab: int = 20
     actions_per_minute_per_client: int = 300

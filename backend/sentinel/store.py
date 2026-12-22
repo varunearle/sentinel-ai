@@ -4,7 +4,7 @@ Labs live in memory, so records from an earlier process belong to nobody. The
 store therefore starts empty each time.
 """
 
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import asdict
 from typing import Any
 
@@ -119,6 +119,20 @@ class Store:
         event.listen(self._engine, "connect", _set_pragmas)
         metadata.drop_all(self._engine)
         metadata.create_all(self._engine)
+        # What each lab's lists held at the last read. Dashboards ask for them every
+        # two seconds and they rarely change, so a write clears the list it changed.
+        # Callers must not change what they get.
+        self._seen: dict[tuple[str, Table], Any] = {}
+
+    def _cached(self, table: Table, lab_id: str, read: Callable[[], Any]) -> Any:
+        key = (lab_id, table)
+        if key not in self._seen:
+            self._seen[key] = read()
+        return self._seen[key]
+
+    def _changed(self, lab_id: str, *tables: Table) -> None:
+        for table in tables:
+            self._seen.pop((lab_id, table), None)
 
     def close(self) -> None:
         self._engine.dispose()
@@ -172,8 +186,12 @@ class Store:
                     insert(devices_table),
                     [{"lab_id": lab_id, "mac": d["mac"], "data": d} for d in devices],
                 )
+        self._changed(lab_id, scans_table, devices_table)
 
     def devices(self, lab_id: str) -> list[dict[str, Any]]:
+        return self._cached(devices_table, lab_id, lambda: self._read_devices(lab_id))
+
+    def _read_devices(self, lab_id: str) -> list[dict[str, Any]]:
         query = (
             select(devices_table.c.data)
             .where(devices_table.c.lab_id == lab_id)
@@ -183,6 +201,9 @@ class Store:
             return list(db.execute(query).scalars())
 
     def last_scan(self, lab_id: str) -> dict[str, Any] | None:
+        return self._cached(scans_table, lab_id, lambda: self._read_last_scan(lab_id))
+
+    def _read_last_scan(self, lab_id: str) -> dict[str, Any] | None:
         query = (
             select(scans_table.c.data)
             .where(scans_table.c.lab_id == lab_id)
@@ -197,6 +218,9 @@ class Store:
         self._replace(incidents_table, lab_id, rows)
 
     def incidents(self, lab_id: str) -> list[dict[str, Any]]:
+        return self._cached(incidents_table, lab_id, lambda: self._read_incidents(lab_id))
+
+    def _read_incidents(self, lab_id: str) -> list[dict[str, Any]]:
         return self._numbered(incidents_table, lab_id)
 
     def save_honeytokens(
@@ -216,9 +240,13 @@ class Store:
         if rows:
             with self._engine.begin() as db:
                 db.execute(insert(honeytokens_table).prefix_with("OR REPLACE"), rows)
+            self._changed(lab_id, honeytokens_table)
 
     def honeytokens(self, lab_id: str) -> list[dict[str, Any]]:
         """Used ones, then the newest unused ones up to the limit. Oldest first."""
+        return self._cached(honeytokens_table, lab_id, lambda: self._read_honeytokens(lab_id))
+
+    def _read_honeytokens(self, lab_id: str) -> list[dict[str, Any]]:
         table = honeytokens_table
         query = (
             select(table.c.data)
@@ -242,9 +270,13 @@ class Store:
         if rows:
             with self._engine.begin() as db:
                 db.execute(insert(actions_table).prefix_with("OR REPLACE"), rows)
+            self._changed(lab_id, actions_table)
 
     def actions(self, lab_id: str) -> list[dict[str, Any]]:
         """Open ones, then the newest finished ones up to the limit. Newest first."""
+        return self._cached(actions_table, lab_id, lambda: self._read_actions(lab_id))
+
+    def _read_actions(self, lab_id: str) -> list[dict[str, Any]]:
         table = actions_table
         query = (
             select(table.c.data)
@@ -261,9 +293,15 @@ class Store:
             rows = [{"lab_id": lab_id, "number": e["number"], "data": e} for e in entries]
             with self._engine.begin() as db:
                 db.execute(insert(audit_table), rows)
+            self._changed(lab_id, audit_table)
 
     def audit(self, lab_id: str, limit: int | None = AUDIT_SHOWN) -> list[dict[str, Any]]:
         """Newest first."""
+        if limit == AUDIT_SHOWN:
+            return self._cached(audit_table, lab_id, lambda: self._read_audit(lab_id, limit))
+        return self._read_audit(lab_id, limit)
+
+    def _read_audit(self, lab_id: str, limit: int | None) -> list[dict[str, Any]]:
         query = (
             select(audit_table.c.data)
             .where(audit_table.c.lab_id == lab_id)
@@ -303,6 +341,7 @@ class Store:
             db.execute(delete(table).where(table.c.lab_id == lab_id))
             if rows:
                 db.execute(insert(table), rows)
+        self._changed(lab_id, table)
 
     def _numbered(self, table: Table, lab_id: str) -> list[dict[str, Any]]:
         query = (
@@ -318,6 +357,7 @@ class Store:
         with self._engine.begin() as db:
             for table in ALL_TABLES:
                 db.execute(delete(table).where(table.c.lab_id == lab_id))
+        self._changed(lab_id, *ALL_TABLES)
 
 
 def _event_row(row: Any) -> dict[str, Any]:

@@ -12,7 +12,7 @@ from typing import Annotated, Any
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -141,6 +141,10 @@ After = Annotated[int, Query(ge=0, le=10_000_000)]
 
 
 def _add_routes(app: FastAPI, config: Settings) -> None:
+    def _answer(lab: Lab, after: int) -> Response:
+        """The lab's state, written out directly. It is plain data made by this server."""
+        return JSONResponse(app.state.labs.state(lab, after))
+
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
         return {"status": "ok", "source_type": SOURCE_TYPE, "version": config.version}
@@ -161,20 +165,20 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         app.state.labs.delete(read_token(request))
 
     @app.post("/api/session/reset")
-    async def reset_session(request: Request, lab: CurrentLab) -> dict[str, Any]:
+    async def reset_session(request: Request, lab: CurrentLab) -> Response:
         # A reset checks every device again, so it is limited like other costly requests.
         limit_or_refuse(request, f"resets:{lab.id}", config.actions_per_minute_per_lab)
-        limit_or_refuse(request, f"resets-from:{lab.client}", config.actions_per_minute_per_client)
+        limit_or_refuse(request, f"resets-from:{lab.client}", config.resets_per_minute_per_client)
         app.state.labs.reset(lab)
-        return app.state.labs.state(lab, 0)
+        return _answer(lab, 0)
 
     @app.get("/api/state")
     async def read_state(
         request: Request, lab: CurrentLab, after: After = 0
-    ) -> dict[str, Any]:
+    ) -> Response:
         if after == 0:
             limit_or_refuse(request, f"full:{lab.client}", config.full_reads_per_minute_per_client)
-        return app.state.labs.state(lab, after)
+        return _answer(lab, after)
 
     @app.get("/api/events/{seq}")
     async def read_event(
@@ -186,12 +190,12 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         return event
 
     @app.post("/api/scan")
-    async def scan(request: Request, lab: CurrentLab, after: After = 0) -> dict[str, Any]:
+    async def scan(request: Request, lab: CurrentLab, after: After = 0) -> Response:
         limit_or_refuse(request, f"scans:{lab.client}", config.scans_per_minute_per_client)
         if not app.state.limiter.allow(f"scan:{lab.id}", config.scans_per_minute_per_lab):
             raise problem(429, "too_many_scans", "Too many scans. Wait a minute and try again.")
         app.state.labs.check_devices(lab)
-        return app.state.labs.state(lab, after)
+        return _answer(lab, after)
 
     def limit_actions(request: Request, lab: Lab) -> None:
         limit_or_refuse(request, f"actions:{lab.id}", config.actions_per_minute_per_lab)
@@ -202,18 +206,18 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
     @app.post("/api/attack/{step}")
     async def attack(
         request: Request, lab: CurrentLab, step: Step, after: After = 0
-    ) -> dict[str, Any]:
+    ) -> Response:
         limit_actions(request, lab)
         app.state.labs.attack(lab, step.value)
-        return app.state.labs.state(lab, after)
+        return _answer(lab, after)
 
     @app.post("/api/scenario/{name}")
     async def scenario(
         request: Request, lab: CurrentLab, name: Scenario, after: After = 0
-    ) -> dict[str, Any]:
+    ) -> Response:
         limit_actions(request, lab)
         app.state.labs.run_scenario(lab, name.value)
-        return app.state.labs.state(lab, after)
+        return _answer(lab, after)
 
     @app.post("/api/actions/{action_id}/{decision}")
     async def decide(
@@ -222,7 +226,7 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         action_id: Annotated[str, Path(pattern="^[0-9a-f]{16}$")],
         decision: Decision,
         after: After = 0,
-    ) -> dict[str, Any]:
+    ) -> Response:
         limit_actions(request, lab)
         try:
             app.state.labs.decide(lab, action_id, decision.value)
@@ -230,7 +234,7 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
             raise problem(404, "not_found", "That action is not in this lab.") from None
         except Conflict as error:
             raise problem(409, "not_possible", str(error)) from None
-        return app.state.labs.state(lab, after)
+        return _answer(lab, after)
 
     @app.post("/api/incidents/{number}/investigate")
     async def investigate(
@@ -238,11 +242,11 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         lab: CurrentLab,
         number: Annotated[int, Path(ge=1, le=100_000)],
         after: After = 0,
-    ) -> dict[str, Any]:
+    ) -> Response:
         limit_actions(request, lab)
         if not app.state.labs.investigate(lab, number):
             raise problem(404, "not_found", "There is no such incident to investigate.")
-        return app.state.labs.state(lab, after)
+        return _answer(lab, after)
 
     @app.get("/api/audit")
     async def read_audit(request: Request, lab: CurrentLab) -> dict[str, Any]:
@@ -255,11 +259,11 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         key: Annotated[str, Path(max_length=30)],
         body: Connection,
         after: After = 0,
-    ) -> dict[str, Any]:
+    ) -> Response:
         if key not in lab.home.hosts:
             raise problem(404, "not_found", "There is no such device in this home.")
         app.state.labs.set_connected(lab, key, body.connected)
-        return app.state.labs.state(lab, after)
+        return _answer(lab, after)
 
 
 def _add_middleware(app: FastAPI, config: Settings) -> None:
