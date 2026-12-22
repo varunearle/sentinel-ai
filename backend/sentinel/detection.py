@@ -302,7 +302,11 @@ class Detector:
         }
 
     def _timeline(self, signals: dict[str, list[Event]]) -> list[dict[str, Any]]:
-        """Neighbouring events of the same sort share one entry."""
+        """Neighbouring events of the same sort share one entry.
+
+        Who answered is part of the sort, so a request the decoy answered never
+        shares an entry with one the real device answered.
+        """
         ordered = sorted(
             ((e, rule) for rule, events in signals.items() for e in events),
             key=lambda pair: pair[0].seq,
@@ -310,10 +314,10 @@ class Detector:
         groups: list[tuple[tuple[Any, ...], list[Event]]] = []
         for event, rule in ordered:
             sort: tuple[Any, ...] = (rule, event.src_ip)
-            if rule == "failed_logins":
-                sort = (*sort, event.dst_ip)
-            elif rule != "scanning":
-                sort = (*sort, event.dst_ip, event.path, event.auth, event.token_sha256)
+            if rule != "scanning":
+                sort = (*sort, event.dst_ip, event.decision, event.diverted_to, event.outcome)
+            if rule not in ("scanning", "failed_logins"):
+                sort = (*sort, event.path, event.auth, event.token_sha256)
             if groups and groups[-1][0] == sort:
                 groups[-1][1].append(event)
             else:
@@ -322,37 +326,88 @@ class Detector:
 
     def _entry(self, rule: str, events: list[Event]) -> dict[str, Any]:
         first = events[0]
+        decisions = {e.decision for e in events}
         return {
             "ts": first.ts,
             "rule": rule,
             "src_ip": first.src_ip,
+            # Three separate facts: who was asked, what the gateway did, who answered.
             "dst_ip": None if rule == "scanning" else first.dst_ip,
+            "decision": first.decision if len(decisions) == 1 else "mixed",
+            "answered_by": None if rule == "scanning" else answered_by(first),
+            "auth": first.auth if rule != "scanning" else "none",
             "text": self._describe(rule, events),
             "events": [e.seq for e in events[:EVENTS_CITED]],
             "event_count": len(events),
         }
 
     def _describe(self, rule: str, events: list[Event]) -> str:
+        """What was tried and how it ended. The gateway's decision has the last word."""
         first = events[0]
         if rule == "scanning":
-            return f"Probed {len({e.dst_ip for e in events})} addresses"
-        if rule == "failed_logins":
-            return f"{len(events)} rejected login{'s' if len(events) > 1 else ''}"
-        result = first.auth if first.auth != "none" else "no login result"
+            return _describe_scan(events)
         token = self._tokens.find(first.token_sha256)
+        taken = [str(t.number) for e in events if (t := self._tokens.issued_in(e.seq))]
+        if first.decision == "allow":
+            return _describe_direct(rule, events, token, taken)
+
         if token:
-            return f"Used honeytoken {token.number} on {first.path}, {result}"
-        if rule in ("decoy_contact", "unexpected"):
-            taken = [t.number for e in events if (t := self._tokens.issued_in(e.seq))]
-            if taken:
-                return f"Opened {first.path} and took honeytoken {', '.join(map(str, taken))}"
-        if first.path == "/login":
-            return f"Login {result}"
-        if first.path is None:
-            return "Connection attempt"
-        if first.outcome == "blocked":
-            return f"Tried {first.path}, blocked at the gateway"
-        return f"Requested {first.path}, {first.status or 'no answer'}"
+            tried = f"Sent honeytoken {token.number} to {first.path}"
+        elif first.path == "/login":
+            tried = "Login attempt" if len(events) == 1 else f"{len(events)} login attempts"
+        else:
+            tried = f"Request for {first.path}" if first.path else "Connection attempt"
+        if first.decision == "block":
+            return f"{tried}, blocked at the gateway"
+        if first.outcome != "answered":
+            return f"{tried}, diverted to the decoy camera, which did not answer"
+        if taken:
+            did = f"handed out honeytoken {', '.join(taken)}"
+        elif first.auth == "rejected":
+            did = "rejected it" if len(events) == 1 else "rejected them"
+        elif first.path == "/login" and first.auth == "accepted":
+            did = "accepted it"
+        else:
+            did = "answered instead"
+        return f"{tried}, diverted to the decoy camera, which {did}"
+
+
+def answered_by(event: Event) -> str | None:
+    """The address that really answered, which is not always the one that was asked."""
+    return (event.diverted_to or event.dst_ip) if event.outcome == "answered" else None
+
+
+def _describe_scan(events: list[Event]) -> str:
+    count = len({e.dst_ip for e in events})
+    text = f"Probed {count} {'address' if count == 1 else 'addresses'}"
+    blocked = sum(e.decision == "block" for e in events)
+    diverted = sum(e.decision == "divert" for e in events)
+    if blocked == len(events):
+        return f"{text}, all blocked at the gateway"
+    if blocked:
+        text += f", {blocked} probes blocked at the gateway"
+    if diverted:
+        text += f", {diverted} {'probe' if diverted == 1 else 'probes'} diverted to the decoy camera"
+    return text
+
+
+def _describe_direct(
+    rule: str, events: list[Event], token: Honeytoken | None, taken: list[str]
+) -> str:
+    """For requests the gateway let through to the device they asked for."""
+    first = events[0]
+    if rule == "failed_logins":
+        return f"{len(events)} rejected login{'s' if len(events) > 1 else ''}"
+    result = first.auth if first.auth != "none" else "no login result"
+    if token:
+        return f"Used honeytoken {token.number} on {first.path}, {result}"
+    if taken:
+        return f"Opened {first.path} and took honeytoken {', '.join(taken)}"
+    if first.path == "/login":
+        return f"Login {result}"
+    if first.path is None:
+        return "Connection attempt"
+    return f"Requested {first.path}, {first.status or 'no answer'}"
 
 
 def _score(signals: dict[str, list[Event]]) -> tuple[int, int, int]:

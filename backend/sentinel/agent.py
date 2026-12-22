@@ -74,7 +74,7 @@ def clean(value: Any) -> Any:
 
 def list_events(case: CaseFile, ip: str) -> Finding:
     """Recorded requests from or to one address, oldest first."""
-    rows = [e for e in case.events.values() if ip in (e["src_ip"], e["dst_ip"])]
+    rows = [e for e in case.events.values() if ip in _addresses(e)]
     shown = rows if len(rows) <= MAX_EVENTS_LISTED else [*rows[:10], *rows[-MAX_EVENTS_LISTED + 10 :]]
     hidden = ("token_sha256", "source_type")
     data = [{k: v for k, v in e.items() if k not in hidden and v is not None} for e in shown]
@@ -149,7 +149,12 @@ def use_tool(case: CaseFile, notebook: Notebook, name: str, ip: str = "") -> Fin
 
 
 def known_addresses(case: CaseFile) -> set[str]:
-    return {ip for e in case.events.values() for ip in (e["src_ip"], e["dst_ip"])} | set(case.devices)
+    return {ip for e in case.events.values() for ip in _addresses(e)} | set(case.devices)
+
+
+def _addresses(event: Mapping[str, Any]) -> set[str]:
+    """Who sent it, who was asked, and who answered when the gateway diverted it."""
+    return {ip for ip in (event["src_ip"], event["dst_ip"], event["diverted_to"]) if ip}
 
 
 # The report
@@ -278,7 +283,7 @@ def investigate_by_rules(case: CaseFile, notebook: Notebook) -> dict[str, Any]:
     timeline = [
         {
             "text": f"{entry['src_ip']}: {entry['text']}"
-            + (f" ({entry['dst_ip']})" if entry["dst_ip"] else ""),
+            + (f" (asked for {entry['dst_ip']})" if entry["dst_ip"] else ""),
             "events": cite(entry["events"]),
         }
         for entry in incident["timeline"]
@@ -287,12 +292,13 @@ def investigate_by_rules(case: CaseFile, notebook: Notebook) -> dict[str, Any]:
     if len(timeline) > 14:
         timeline = [*timeline[:6], *timeline[-8:]]
 
+    evidence = [
+        case.events[s] for i in seen if i["rule"] != "scanning" for s in i["events"] if s in known
+    ]
+    diverted_to = {e["diverted_to"] for e in evidence if e["diverted_to"]}
     affected = []
-    for ip in incident["targets"][:12]:
-        touched = [
-            s for i in seen if i["rule"] != "scanning" for s in i["events"]
-            if s in known and case.events[s]["dst_ip"] == ip
-        ]
+    for ip in sorted({*incident["targets"], *diverted_to})[:12]:
+        touched = [e["seq"] for e in evidence if ip in (e["dst_ip"], e["diverted_to"])]
         if touched:
             affected.append({"ip": ip, "text": _effect(case, ip, touched), "events": cite(touched)})
 
@@ -333,11 +339,26 @@ def investigate_by_rules(case: CaseFile, notebook: Notebook) -> dict[str, Any]:
 
 
 def _effect(case: CaseFile, ip: str, touched: list[int]) -> str:
+    """What happened to a device, from the gateway's decision on each request."""
+    events = [case.events[s] for s in touched]
+    if any(e["diverted_to"] == ip and e["outcome"] == "answered" for e in events):
+        return "The decoy. It answered diverted requests in place of the real camera. It holds nothing real."
     if case.devices.get(ip, {}).get("decoy"):
         return "The decoy. It holds nothing real."
-    events = [case.events[s] for s in touched]
-    if any(e["auth"] == "accepted" and e["decision"] == "allow" for e in events):
-        return "Accepted a login from the source."
-    if all(e["outcome"] == "blocked" for e in events):
+    arrived = [e for e in events if e["decision"] == "allow"]
+    diverted = sum(e["decision"] == "divert" for e in events)
+    if any(e["auth"] == "accepted" for e in arrived):
+        text = "Accepted a login from the source."
+    elif arrived:
+        text = "Received requests. No login was accepted."
+    elif diverted:
+        return f"Was asked for, but not reached: the gateway diverted {_count(diverted)} to the decoy."
+    else:
         return "Requests to it were blocked."
-    return "Received requests. No login was accepted."
+    if diverted:
+        text += f" The gateway diverted {_count(diverted)} to the decoy instead."
+    return text
+
+
+def _count(requests: int) -> str:
+    return "1 request" if requests == 1 else f"{requests} requests"

@@ -71,7 +71,7 @@ export type Decision = "approve" | "reject" | "undo";
 
 export type Attacker = {
   ready: Record<AttackStep, boolean>;
-  log: { step: AttackStep; ts: string; lines: { text: string; event: number | null }[] }[];
+  log: { step: AttackStep; ts: string; lines: { text: string; event: number | null; diverted_to: string | null }[] }[];
 };
 
 export type Incident = {
@@ -99,7 +99,11 @@ export type Incident = {
     ts: string;
     rule: string;
     src_ip: string;
+    /** The device that was asked for. The gateway can let another one answer. */
     dst_ip: string | null;
+    decision: "allow" | "divert" | "block" | "mixed";
+    answered_by: string | null;
+    auth: "none" | "accepted" | "rejected";
     text: string;
     events: number[];
     event_count: number;

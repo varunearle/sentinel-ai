@@ -1,8 +1,10 @@
-import type { AttackStep, LabState } from "./api";
-import { nodeOf } from "./flows";
+import type { AttackStep, GatewayEvent, LabState } from "./api";
+import { resultOf } from "./attackResult";
 
 // Runs the four attack steps through the server, one after another. A step
-// counts only when the state the server sent back shows its result.
+// counts only when the state the server sent back shows its result. After the
+// block the attacker tries once more, and the demo ends only when the gateway's
+// own record says that this request was stopped.
 
 export const STEPS: { id: AttackStep; label: string; short: string }[] = [
   { id: "scan", label: "Scan the home", short: "Look for devices on the network" },
@@ -13,7 +15,7 @@ export const STEPS: { id: AttackStep; label: string; short: string }[] = [
 
 export type DemoState = {
   phase: "idle" | "clearing" | "running" | "pausing" | "done" | "stopped" | "failed";
-  /** Index of the step running now, or the next one to run. */
+  /** Index of the step running now, or the next one to run. After the four steps comes the last check. */
   step: number;
   message: string;
 };
@@ -41,8 +43,15 @@ export function confirmed(step: AttackStep, lab: LabState): boolean {
   if (step === "scan") return lab.attacker.ready.password;
   if (step === "password") return lab.attacker.ready.files;
   if (step === "files") return lab.attacker.ready.token && lab.honeytokens.length > 0;
-  const attacker = lab.home.find((d) => nodeOf(d.ip, lab.home) === "attacker")?.ip;
-  return lab.actions.some((a) => a.source_ip === attacker && a.kind === "block" && a.status === "active");
+  return lab.actions.some((a) => a.source_ip === attackerIp(lab) && a.kind === "block" && a.status === "active");
+}
+
+const attackerIp = (lab: LabState) => lab.home.find((d) => d.key === "attacker")?.ip;
+
+/** What the attacker sent after event `after`, if the gateway stopped all of it. Otherwise nothing. */
+export function stoppedAfter(after: number, lab: LabState): GatewayEvent[] {
+  const sent = lab.events.filter((e) => e.seq > after && e.origin === "home" && e.src_ip === attackerIp(lab));
+  return sent.every((e) => e.decision === "block" && e.outcome === "blocked") ? sent : [];
 }
 
 const NOT_CONFIRMED: Record<AttackStep, string> = {
@@ -66,10 +75,13 @@ export async function runDemo(tools: DemoTools, lab: LabState, from = 0): Promis
     step = 0;
     return end("stopped", "The lab was reset, so the demo stopped.");
   };
-  const stopped = () => end("stopped", `Stopped before step ${step + 1} of ${STEPS.length}.`);
+  const stopped = () =>
+    end("stopped", step < STEPS.length ? `Stopped before step ${step + 1} of ${STEPS.length}.` : "Stopped before the last check.");
+  const sentence = (text: string | null) => (text ? `${text.charAt(0).toUpperCase()}${text.slice(1)}. ` : "");
 
   try {
     let key = tools.labKey();
+    let seen = lab.events.at(-1)?.seq ?? 0;
     if (from === 0 && !isClean(lab)) {
       report({ phase: "clearing", step, message: "Resetting the lab, so the demo starts with a clean home." });
       await tools.reset();
@@ -83,19 +95,26 @@ export async function runDemo(tools: DemoTools, lab: LabState, from = 0): Promis
       const after = await tools.attack(id);
       if (tools.labKey() !== key) return otherLab();
       if (!confirmed(id, after)) return end("failed", `Step ${step + 1} did not work. ${NOT_CONFIRMED[id]}`);
-      if (step < STEPS.length - 1) {
-        if (signal.aborted) {
-          step += 1;
-          return stopped();
-        }
-        report({ phase: "pausing", step: step + 1, message: `Step ${step + 1} is done. Step ${step + 2} is next.` });
-        await tools.wait(PAUSE_MS, signal);
+      seen = after.events.at(-1)?.seq ?? seen;
+      if (signal.aborted) {
+        step += 1;
+        return stopped();
       }
+      const next = step < STEPS.length - 1 ? `Step ${step + 2} is next.` : "SENTINEL blocked the attacker, who will try again.";
+      report({ phase: "pausing", step: step + 1, message: `Step ${step + 1} is done. ${sentence(resultOf(id, after))}${next}` });
+      await tools.wait(PAUSE_MS, signal);
     }
-    return end("done", "All four steps ran. SENTINEL blocked the attacker and tested the block.");
+    if (signal.aborted) return stopped();
+    if (tools.labKey() !== key) return otherLab();
+    report({ phase: "running", step, message: "Last check: the attacker tries the fake key again." });
+    const after = await tools.attack("token");
+    if (tools.labKey() !== key) return otherLab();
+    const [event] = stoppedAfter(seen, after);
+    if (!event) return end("failed", "The last check failed. The gateway has no record of stopping the attacker's new request.");
+    return end("done", `All four steps ran. The attacker tried again, and the gateway stopped it (event ${event.seq}).`);
   } catch (error) {
     if (error instanceof Error && error.name === "LabReplaced") return otherLab();
     const why = error instanceof Error ? error.message : "The server did not answer.";
-    return end("failed", `Step ${step + 1} could not be completed. ${why}`);
+    return end("failed", `${step < STEPS.length ? `Step ${step + 1}` : "The last check"} could not be completed. ${why}`);
   }
 }

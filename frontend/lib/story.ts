@@ -34,16 +34,27 @@ function incidentMoments(incident: Incident, lab: LabState): Moment[] {
     const what = target(entry.dst_ip, lab);
     const tookKey = lab.honeytokens.some((t) => entry.events.includes(t.event));
     let [text, weight] = [`${who} made an unexpected request to ${what}.`, 2];
-    if (entry.rule === "token_reuse") [text, weight] = [`${who} used the fake key (honeytoken) on ${what}.`, 9];
+    const login = /^Login/.test(entry.text);
+    if (entry.decision === "block") [text, weight] = [`${who} tried again, and the gateway stopped the request.`, 9];
+    else if (entry.rule === "token_reuse") [text, weight] = [`${who} used the fake key (honeytoken) on ${what}.`, 9];
     else if (tookKey) [text, weight] = [`${who} opened the fake camera's files and took a fake key (honeytoken).`, 8];
-    else if (entry.rule === "decoy_contact" && entry.text === "Login accepted")
+    else if (entry.decision === "divert")
+      [text, weight] = [
+        entry.answered_by
+          ? `${who} asked for the real camera, and the fake camera (decoy) answered instead.`
+          : `${who} asked for the real camera, was sent to the fake camera (decoy), and got no answer.`,
+        6,
+      ];
+    else if (entry.rule === "decoy_contact" && login && entry.auth === "accepted")
       [text, weight] = [`${who} logged in to the fake camera (decoy) with a default password.`, 7];
     else if (entry.rule === "decoy_contact") [text, weight] = [`${who} opened the fake camera (decoy).`, 6];
     else if (entry.rule === "failed_logins") [text, weight] = [`${who} tried several wrong passwords.`, 5];
     else if (entry.rule === "scanning") [text, weight] = [`${who} searched the home for devices.`, 4];
     else if (entry.rule === "outbound")
       [text, weight] = [`${who} contacted an internet server it does not normally use.`, 4];
-    else if (entry.text === "Login rejected") [text, weight] = [`${who} typed a wrong password on ${what}.`, 3];
+    else if (login && entry.auth === "accepted")
+      [text, weight] = [`${who} logged in to ${what} with a default password.`, 6];
+    else if (login && entry.auth === "rejected") [text, weight] = [`${who} typed a wrong password on ${what}.`, 3];
     // A long entry carries only its first time. The newest one ends with the incident.
     const last = entry === incident.timeline.at(-1);
     return [{ at: last ? newest : Date.parse(entry.ts), source: entry.src_ip, text, weight }];

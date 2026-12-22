@@ -25,9 +25,15 @@ export function nameOf(ip: string, home: HomeDevice[]): string {
 /** Name first, then the address. */
 export const addressName = (ip: string, home: HomeDevice[]) => `${nameOf(ip, home).replace(" (decoy)", "")} (${ip})`;
 
-/** Puts names into a sentence the server wrote with addresses. */
+/** Puts names into a sentence the server wrote with addresses. The page calls the decoy "fake camera". */
 export const withNames = (text: string, home: HomeDevice[]) =>
-  text.replace(ADDRESS, (ip) => (home.some((d) => d.ip === ip) ? addressName(ip, home) : ip));
+  text
+    .replace(/\bdecoy(?: camera)?\b/g, "fake camera")
+    .replace(ADDRESS, (ip) => (home.some((d) => d.ip === ip) ? addressName(ip, home) : ip));
+
+/** The device that really answered, or null. It is not always the one that was asked. */
+export const answeredBy = (event: GatewayEvent): string | null =>
+  event.outcome === "answered" ? (event.diverted_to ?? event.dst_ip) : null;
 
 export function sentBy(event: GatewayEvent): string {
   if (event.origin === "scanner") return "SENTINEL scan";
@@ -49,7 +55,7 @@ export function gatewayDecision(event: GatewayEvent): string {
   return "Allowed";
 }
 
-/** Whether the request got to the device it was meant for. */
+/** Whether the request got to the device it asked for. */
 export function reached(event: GatewayEvent): string {
   if (event.decision !== "allow") return "No";
   if (event.outcome === "timeout") return "No device there";

@@ -50,7 +50,7 @@ export const isLabState = has({
       score: number,
       severity: text,
       inputs: listOf(has({ rule: text, title: text, seen: flag, weight: number, events: listOf(number) })),
-      timeline: listOf(has({ ts: text, rule: text, src_ip: text, text, events: listOf(number), event_count: number })),
+      timeline: listOf(has({ ts: text, rule: text, src_ip: text, decision: text, answered_by: textOrNull, auth: text, text, events: listOf(number), event_count: number })),
     }),
   ),
   honeytokens: listOf(has({ number, event: number, uses: listOf(number) })),

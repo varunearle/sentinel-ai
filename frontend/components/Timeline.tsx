@@ -1,5 +1,5 @@
 import type { GatewayEvent, LabState } from "@/lib/api";
-import { clockTime, gatewayDecision, howItEnded, withNames } from "@/lib/describe";
+import { addressName, clockTime, gatewayDecision, howItEnded, withNames } from "@/lib/describe";
 import { Address } from "./Address";
 import { EventLinks } from "./EventLinks";
 
@@ -8,6 +8,8 @@ type Row = {
   ts: string;
   source: string | null;
   target: string | null;
+  /** Said under the affected device when it is not the one that was asked for. */
+  asked: string | null;
   text: string;
   result: string;
   events: number[];
@@ -32,7 +34,8 @@ export function timelineRows(lab: LabState): Row[] {
         key: `i${incident.number}-${entry.events[0]}`,
         ts: entry.ts,
         source: entry.src_ip,
-        target: entry.dst_ip,
+        target: entry.answered_by ?? entry.dst_ip,
+        asked: entry.decision === "divert" ? entry.dst_ip : null,
         text: entry.text,
         result:
           entry.rule === "scanning" || !event ? "Recorded" : `${gatewayDecision(event)}. ${howItEnded(event)}`,
@@ -47,6 +50,7 @@ export function timelineRows(lab: LabState): Row[] {
       ts: entry.ts,
       source: null,
       target: entry.source_ip,
+      asked: null,
       text: entry.kind ? `${entry.kind === "block" ? "Block" : "Diversion"}. ${entry.text}` : entry.text,
       result: RESULT[entry.step] ?? entry.step.charAt(0).toUpperCase() + entry.step.slice(1),
       events: entry.events,
@@ -87,7 +91,10 @@ export function Timeline({ lab, onEvent }: { lab: LabState; onEvent: (seq: numbe
                     <time dateTime={row.ts}>{clockTime(row.ts)}</time>
                   </td>
                   <td>{row.source ? <Address ip={row.source} home={home} /> : "SENTINEL"}</td>
-                  <td>{row.target ? <Address ip={row.target} home={home} /> : "Whole home"}</td>
+                  <td>
+                    {row.target ? <Address ip={row.target} home={home} /> : "Whole home"}
+                    {row.asked && <span className="muted asked">Asked for: {addressName(row.asked, home)}</span>}
+                  </td>
                   <td className="details">
                     {withNames(row.text, home)} <EventLinks events={row.events} total={row.total} onEvent={onEvent} />
                   </td>

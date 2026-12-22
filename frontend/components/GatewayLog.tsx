@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { GatewayEvent, HomeDevice, Incident } from "@/lib/api";
-import { clockTime, gatewayDecision, howItEnded, reached, sentBy, whatHappened } from "@/lib/describe";
+import { answeredBy, clockTime, gatewayDecision, howItEnded, reached, sentBy, whatHappened } from "@/lib/describe";
 import { incidentOf } from "@/lib/flows";
 import { Address } from "./Address";
 
@@ -27,6 +27,10 @@ export function GatewayLog({ events, home, incidents, onEvent }: Props) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("all");
   const matching = events.filter((e) => matches(e, filter));
   const rows = matching.slice(-ROWS).reverse();
+  const answerer = (event: GatewayEvent) => {
+    const ip = answeredBy(event);
+    return ip ? <Address ip={ip} home={home} /> : "Nobody";
+  };
 
   return (
     <>
@@ -53,10 +57,11 @@ export function GatewayLog({ events, home, incidents, onEvent }: Props) {
                 <th scope="col">Event</th>
                 <th scope="col">Time</th>
                 <th scope="col">Source</th>
-                <th scope="col">Destination</th>
+                <th scope="col">Asked for</th>
                 <th scope="col">Request</th>
                 <th scope="col">Gateway decision</th>
-                <th scope="col">Reached the device</th>
+                <th scope="col">Reached it</th>
+                <th scope="col">Answered by</th>
                 <th scope="col">Result</th>
                 <th scope="col">Incident</th>
               </tr>
@@ -85,6 +90,7 @@ export function GatewayLog({ events, home, incidents, onEvent }: Props) {
                   <td>{whatHappened(event)}</td>
                   <td className={`decision ${event.decision}`}>{gatewayDecision(event)}</td>
                   <td>{reached(event)}</td>
+                  <td>{answerer(event)}</td>
                   <td>{howItEnded(event)}</td>
                   <td>{incidentOf(event, incidents) ?? "None"}</td>
                 </tr>

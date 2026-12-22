@@ -20,6 +20,12 @@ export function Transcript({ attacker, home, onEvent }: Props) {
             {entry.lines.map((line, i) => (
               <div key={line.event ?? `line-${i}`} className="line">
                 <pre>{withNames(line.text.trim(), home)}</pre>
+                {line.diverted_to && (
+                  <p className="owner-note">
+                    The attacker asked for the real camera. The gateway sent this to the fake camera, so the real camera did
+                    not answer it.
+                  </p>
+                )}
                 {line.event !== null && <EventLinks events={[line.event]} onEvent={onEvent} />}
               </div>
             ))}

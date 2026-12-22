@@ -297,3 +297,5 @@ dialog.words dt { color: var(--ink); font-weight: 700; }
 }
 @media (prefers-reduced-motion: no-preference) and (min-width: 641px) { html { scroll-behavior: smooth; } }
 .results tbody th { vertical-align: top; color: var(--ink); font-size: 16px; }
+.asked { display: block; }
+.transcript .owner-note { margin: 4px 0 0; color: #f3d38a; font-size: 14px; }

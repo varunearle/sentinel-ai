@@ -56,6 +56,8 @@ export function useLab() {
   const show = useCallback((next: LabState): LabState => {
     const before = current.current;
     const sameLab = before !== null && before.generation === next.generation;
+    // A notice about an earlier lab must not stay beside a lab that was reset since.
+    if (before && !sameLab) setNotice(null);
     const last = sameLab ? (before.events.at(-1)?.seq ?? 0) : 0;
     const events: GatewayEvent[] = sameLab
       ? [...before.events, ...next.events.filter((e) => e.seq > last)]
@@ -172,8 +174,16 @@ export function useLab() {
     [run],
   );
 
-  const attackNow = useCallback((step: AttackStep) => run((t, after) => api.attack(t, after, step)), [run]);
-  const resetNow = useCallback(() => run(api.reset), [run]);
+  /** A demo action. Like any action, it takes down an old notice first. */
+  const runNow = useCallback(
+    (call: Call) => {
+      setNotice(null);
+      return run(call);
+    },
+    [run],
+  );
+  const attackNow = useCallback((step: AttackStep) => runNow((t, after) => api.attack(t, after, step)), [runNow]);
+  const resetNow = useCallback(() => runNow(api.reset), [runNow]);
   const labKey = useCallback(() => `${labs.current}:${current.current?.generation}`, []);
 
   const readEvent = useCallback(async (seq: number): Promise<GatewayEvent> => {

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type GatewayEvent, type HomeDevice } from "@/lib/api";
-import { addressName, gatewayDecision, howItEnded, sentBy, whatHappened } from "@/lib/describe";
+import { addressName, answeredBy, gatewayDecision, howItEnded, sentBy, whatHappened } from "@/lib/describe";
 
 type Props = {
   seq: number | null;
@@ -40,6 +40,7 @@ export function EventDialog({ seq, home, readEvent, onClose }: Props) {
     };
   }, [seq, readEvent]);
 
+  const answerer = event && answeredBy(event);
   return (
     <dialog ref={dialog} onClose={onClose} aria-labelledby="event-title">
       <h2 id="event-title">Event {seq}</h2>
@@ -50,7 +51,7 @@ export function EventDialog({ seq, home, readEvent, onClose }: Props) {
           <dd>{new Date(event.ts).toLocaleString()}</dd>
           <dt>From</dt>
           <dd>{addressName(event.src_ip, home)}</dd>
-          <dt>To</dt>
+          <dt>Asked for</dt>
           <dd>{addressName(event.dst_ip, home)}</dd>
           <dt>Request</dt>
           <dd>{whatHappened(event)}</dd>
@@ -58,12 +59,8 @@ export function EventDialog({ seq, home, readEvent, onClose }: Props) {
           <dd>{gatewayDecision(event)}</dd>
           <dt>Result</dt>
           <dd>{howItEnded(event)}</dd>
-          {event.diverted_to && (
-            <>
-              <dt>Answered by</dt>
-              <dd>{addressName(event.diverted_to, home)}</dd>
-            </>
-          )}
+          <dt>Answered by</dt>
+          <dd>{answerer ? addressName(answerer, home) : "Nobody"}</dd>
           <dt>Sent by</dt>
           <dd>{sentBy(event)}</dd>
           <dt>Source type</dt>

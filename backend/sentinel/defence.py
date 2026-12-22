@@ -210,6 +210,8 @@ class Defence:
         check, finished_at = self._test(action, expected, (self._camera_ip, 80, False))
         passed = check["passed"]
         text = f"Test request {check['event']}: expected {expected}, got {check['actual']}."
+        if check["actual"] == "diverted":
+            text += " The decoy camera answered it, not the real camera."
         wanted = ACTIVE if passed else UNCONFIRMED
         if action.status == wanted:
             self._log("verifier", action, "checked", text, [check["event"]])

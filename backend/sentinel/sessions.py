@@ -36,6 +36,7 @@ from .network import Gateway, now_iso
 from .store import Store
 
 Clock = Callable[[], float]
+DIVERTED_KEPT = 1000
 
 
 class LabsFull(Exception):
@@ -83,6 +84,7 @@ class World:
         self.attacker = Attacker(home.link("attacker"))
         self.investigations = Investigations()
         self.shown_events: set[int] = set()  # events that lists on the page link to
+        self.diverted: dict[int, str] = {}  # recent event -> who the gateway sent it to
 
 
 @dataclass
@@ -221,6 +223,21 @@ class LabManager:
         lab.world.attacker.run(step)
         self._save_events(lab)
 
+    def _transcript(self, lab: Lab) -> dict[str, Any]:
+        """What the attacker saw. The gateway adds what the attacker could not know."""
+        seen = lab.world.attacker.state(hide_tokens=self._settings.hide_tokens)
+        log = [
+            {
+                **entry,
+                "lines": [
+                    {**line, "diverted_to": lab.world.diverted.get(line["event"])}
+                    for line in entry["lines"]
+                ],
+            }
+            for entry in seen["log"]
+        ]
+        return {**seen, "log": log}
+
     def run_scenario(self, lab: Lab, name: str) -> None:
         if name == "guest":
             lab.home.run_guest_visit()
@@ -296,6 +313,10 @@ class LabManager:
     def _save_events(self, lab: Lab, *, decided: bool = False) -> int:
         events = lab.home.gateway.drain_events()
         detector = lab.world.detector
+        diverted = {e.seq: e.diverted_to for e in events if e.diverted_to}
+        if diverted:
+            kept = [*lab.world.diverted.items(), *diverted.items()][-DIVERTED_KEPT:]
+            lab.world.diverted = dict(kept)
         noticed = detector.update()
         if noticed:
             self._store.save_incidents(lab.id, detector.reports())
@@ -370,7 +391,7 @@ class LabManager:
                 {**{k: v for k, v in r.items() if k != "question"}, "ai_running": n in running}
                 for n, r in sorted(lab.world.investigations.reports.items())
             ],
-            "attacker": lab.world.attacker.state(hide_tokens=self._settings.hide_tokens),
+            "attacker": self._transcript(lab),
             "events": self._store.events_after(lab.id, after),
         }
 
