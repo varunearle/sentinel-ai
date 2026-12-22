@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import type { Device, GatewayEvent } from "@/lib/api";
-import { addressName, clockTime, howItEnded, whatHappened } from "@/lib/describe";
+import type { GatewayEvent, HomeDevice, Incident } from "@/lib/api";
+import { clockTime, gatewayDecision, howItEnded, reached, sentBy, whatHappened } from "@/lib/describe";
+import { incidentOf } from "@/lib/flows";
+import { Address } from "./Address";
 
 const ROWS = 60;
 const FILTERS = [
@@ -12,7 +14,7 @@ const FILTERS = [
   { id: "stopped", label: "Blocked or diverted" },
 ] as const;
 
-type Props = { events: GatewayEvent[]; devices: Device[]; onEvent: (seq: number) => void };
+type Props = { events: GatewayEvent[]; home: HomeDevice[]; incidents: Incident[]; onEvent: (seq: number) => void };
 
 function matches(event: GatewayEvent, filter: string): boolean {
   if (filter === "home") return event.origin === "home";
@@ -21,15 +23,18 @@ function matches(event: GatewayEvent, filter: string): boolean {
   return true;
 }
 
-export function GatewayLog({ events, devices, onEvent }: Props) {
+export function GatewayLog({ events, home, incidents, onEvent }: Props) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("all");
   const matching = events.filter((e) => matches(e, filter));
   const rows = matching.slice(-ROWS).reverse();
 
   return (
-    <section aria-labelledby="log-title">
+    <>
       <div className="bar">
-        <h2 id="log-title">Gateway log</h2>
+        <p className="muted">
+          Every request passes through the gateway and is stored. Showing {rows.length} of {matching.length} loaded,
+          newest first.
+        </p>
         <div className="filters" role="group" aria-label="Filter the log">
           {FILTERS.map((f) => (
             <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
@@ -38,10 +43,6 @@ export function GatewayLog({ events, devices, onEvent }: Props) {
           ))}
         </div>
       </div>
-      <p className="muted">
-        Every request between devices passes through the gateway and is stored here. Showing {rows.length} of{" "}
-        {matching.length} loaded, newest first.
-      </p>
       {rows.length === 0 ? (
         <p className="empty">No traffic yet. Normal home traffic starts within a few seconds.</p>
       ) : (
@@ -51,10 +52,13 @@ export function GatewayLog({ events, devices, onEvent }: Props) {
               <tr>
                 <th scope="col">Event</th>
                 <th scope="col">Time</th>
-                <th scope="col">From</th>
-                <th scope="col">To</th>
+                <th scope="col">Source</th>
+                <th scope="col">Destination</th>
                 <th scope="col">Request</th>
+                <th scope="col">Gateway decision</th>
+                <th scope="col">Reached the device</th>
                 <th scope="col">Result</th>
+                <th scope="col">Incident</th>
               </tr>
             </thead>
             <tbody>
@@ -71,16 +75,24 @@ export function GatewayLog({ events, devices, onEvent }: Props) {
                     </button>
                   </td>
                   <td>{clockTime(event.ts)}</td>
-                  <td>{addressName(event.src_ip, devices)}</td>
-                  <td>{addressName(event.dst_ip, devices)}</td>
+                  <td>
+                    <Address ip={event.src_ip} home={home} />
+                    {event.origin === "verifier" && <span className="muted" title={sentBy(event)}> (SENTINEL test)</span>}
+                  </td>
+                  <td>
+                    <Address ip={event.dst_ip} home={home} />
+                  </td>
                   <td>{whatHappened(event)}</td>
+                  <td className={`decision ${event.decision}`}>{gatewayDecision(event)}</td>
+                  <td>{reached(event)}</td>
                   <td>{howItEnded(event)}</td>
+                  <td>{incidentOf(event, incidents) ?? "None"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-    </section>
+    </>
   );
 }

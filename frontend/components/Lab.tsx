@@ -1,129 +1,166 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { tellStory } from "@/lib/story";
+import { useDemo } from "@/lib/useDemo";
 import { useLab } from "@/lib/useLab";
-import { AttackerConsole } from "./AttackerConsole";
+import { useNow } from "@/lib/useNow";
+import { clockTime } from "@/lib/describe";
+import { AttackPanel } from "./AttackPanel";
 import { AuditLog } from "./AuditLog";
-import { DeviceEntry } from "./DeviceEntry";
+import { Decisions } from "./Decisions";
+import { DevicesTab } from "./DevicesTab";
 import { EventDialog } from "./EventDialog";
 import { GatewayLog } from "./GatewayLog";
-import { Incidents } from "./Incidents";
+import { HomeMap } from "./HomeMap";
+import { InvestigationTab, ScoreTab } from "./IncidentTabs";
+import { ScorePanel } from "./ScorePanel";
+import { Tabs } from "./Tabs";
+import { Timeline } from "./Timeline";
+import { Transcript } from "./Transcript";
+import { WordGuide } from "./WordGuide";
 
 const SLOW_START_MS = 5000;
+/** After this long without an answer, the page no longer calls itself live. */
+const OLD_AFTER_MS = 9000;
+
+function Waiting({ since, now, problem, onRetry }: { since: number; now: number; problem: string | null; onRetry: () => void }) {
+  const seconds = Math.max(0, Math.round((now - since) / 1000));
+  const slow = now - since > SLOW_START_MS;
+  return (
+    <div className="waiting">
+      <div role="status">
+        <h2>{problem ? "Cannot start the lab yet" : slow ? "SENTINEL server is waking up. This may take a moment." : "Setting up your lab"}</h2>
+        {problem ? (
+          <p>{problem} The page tries again by itself.</p>
+        ) : (
+          slow && <p>The free server sleeps when nobody uses it. Waking it can take about a minute.</p>
+        )}
+      </div>
+      {slow && <p className="muted">Waiting for {seconds} seconds.</p>}
+      {problem && (
+        <button type="button" className="primary" onClick={onRetry}>
+          Try again now
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function Lab() {
-  const { lab, status, notice, busy, readEvent, readAudit, scan, reset, connect, attack, scenario, decide, investigate } =
-    useLab();
+  const tools = useLab();
+  const { lab, arrivals, answeredAt, problem, notice, busy, retry, readEvent, readAudit } = tools;
+  const { demo, start, resume, stop, resetAll } = useDemo(tools);
   const [openEvent, setOpenEvent] = useState<number | null>(null);
-  const [slow, setSlow] = useState(false);
+  const now = useNow();
+  const [since] = useState(() => Date.now());
 
-  useEffect(() => {
-    const timer = setTimeout(() => setSlow(true), SLOW_START_MS);
-    return () => clearTimeout(timer);
-  }, []);
+  if (!lab || answeredAt === null) return <Waiting since={since} now={now} problem={problem} onRetry={retry} />;
 
-  if (!lab) {
-    return (
-      <div className="waiting" role="status">
-        <p>Setting up your lab.</p>
-        {slow && <p>The server sleeps when unused. Waking it can take about a minute.</p>}
-        {notice && <p className="muted">{notice}</p>}
-      </div>
-    );
-  }
-
-  const scanned = lab.last_scan;
-  const problems = lab.devices.filter((d) => !d.decoy).flatMap((d) => d.checks).filter((c) => c.result === "found").length;
+  const late = now - answeredAt > OLD_AFTER_MS;
+  const live = !problem && !late;
+  const story = tellStory(lab);
+  const { home } = lab;
 
   return (
     <>
-      <div className="bar">
-        <p className="muted">
-          {status === "ready" ? "Connected. " : "Connection lost. "}
-          This lab is yours alone and ends at{" "}
-          {new Date(lab.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} if left idle.
-        </p>
-        <button type="button" onClick={reset} disabled={busy !== null}>
-          {busy === "reset" ? "Resetting" : "Reset lab"}
-        </button>
-      </div>
-      {notice && (
-        <p className="notice" role="status">
-          {notice}
-        </p>
-      )}
-
-      <section aria-labelledby="home-title">
-        <h2 id="home-title">The simulated home</h2>
-        <p className="muted">
-          What is really plugged in. The scanner cannot see this list, so unplug something and scan again to test it.
-        </p>
-        <ul className="plugs">
-          {lab.home.map((device) => (
-            <li key={device.key}>
-              <span>
-                {device.label}
-                <span className="muted"> {device.connected ? "connected" : "not connected"}</span>
-              </span>
-              <button
-                type="button"
-                disabled={busy !== null}
-                aria-label={`${device.connected ? "Disconnect" : "Connect"} ${device.label}`}
-                onClick={() => connect(device.key, !device.connected)}
-              >
-                {device.connected ? "Disconnect" : "Connect"}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <div className="sides">
-        <AttackerConsole
-          attacker={lab.attacker}
-          busy={busy}
-          onStep={attack}
-          onScenario={scenario}
-          onEvent={setOpenEvent}
-        />
-        <Incidents
-          incidents={lab.incidents}
-          investigations={lab.investigations}
-          tokens={lab.honeytokens}
-          actions={lab.actions}
-          devices={lab.devices}
-          busy={busy}
-          aiAvailable={lab.agent.ai !== null}
-          onDecide={decide}
-          onInvestigate={investigate}
-          onEvent={setOpenEvent}
-        />
-      </div>
-
-      <section aria-labelledby="found-title">
-        <div className="bar">
-          <h2 id="found-title">What SENTINEL found</h2>
-          <button type="button" className="primary" onClick={scan} disabled={busy !== null}>
-            {busy === "scan" ? "Scanning" : "Scan the network"}
-          </button>
-        </div>
-        {scanned ? (
-          <p className="muted">
-            Scan {scanned.number} tried {scanned.addresses_tried} addresses with {scanned.probes_sent} probes in{" "}
-            {scanned.duration_ms} ms. {scanned.devices_answered} devices answered. {problems}{" "}
-            {problems === 1 ? "problem" : "problems"} listed, not counting the decoy.
+      <div className="dash">
+        <div className={`story ${live ? story.tone : "old"}`}>
+          <p className="say" aria-live="polite">
+            <span>{story.happened}</span> <span>{story.did}</span>
           </p>
-        ) : (
-          <p className="empty">Nothing found yet. Scan the network to look for devices.</p>
-        )}
-        {lab.devices.map((device) => (
-          <DeviceEntry key={device.mac} device={device} onEvent={setOpenEvent} />
-        ))}
-      </section>
+          <p className="detected">{story.detected}</p>
+          <div className="link-state" role="status">
+            {live ? (
+              <span className="on">Connected, live</span>
+            ) : (
+              <>
+                <span className="off">
+                  {problem ? "Connection lost." : "SENTINEL server is slow or waking up. This may take a moment."} Not live:
+                  shown as of {clockTime(new Date(answeredAt).toISOString())}.
+                </span>
+                <button type="button" onClick={retry}>
+                  Try again now
+                </button>
+              </>
+            )}
+            <WordGuide />
+          </div>
+          {notice && (
+            <p className="notice" role="alert">
+              {notice}
+            </p>
+          )}
+        </div>
+        <HomeMap lab={lab} arrivals={arrivals} now={now} live={live} />
+        <AttackPanel
+          lab={lab}
+          demo={demo}
+          busy={busy}
+          blocked={problem !== null}
+          onStep={tools.attack}
+          onScenario={tools.scenario}
+          onDemo={start}
+          onContinue={resume}
+          onStop={stop}
+          onReset={resetAll}
+        />
+        <ScorePanel lab={lab} />
+        <Decisions lab={lab} busy={busy} blocked={problem !== null} now={now} onDecide={tools.decide} />
+      </div>
 
-      <AuditLog entries={lab.audit} readAudit={readAudit} onEvent={setOpenEvent} />
-      <GatewayLog events={lab.events} devices={lab.devices} onEvent={setOpenEvent} />
-      <EventDialog seq={openEvent} devices={lab.devices} readEvent={readEvent} onClose={() => setOpenEvent(null)} />
+      <Tabs
+        tabs={[
+          {
+            id: "investigation",
+            label: "Investigation",
+            content: () => (
+              <InvestigationTab
+                lab={lab}
+                busy={busy}
+                onDecide={tools.decide}
+                onInvestigate={tools.investigate}
+                onEvent={setOpenEvent}
+              />
+            ),
+          },
+          { id: "score", label: "Score", content: () => <ScoreTab lab={lab} onEvent={setOpenEvent} /> },
+          {
+            id: "timeline",
+            label: "Timeline",
+            content: () => (
+              <>
+                <Timeline lab={lab} onEvent={setOpenEvent} />
+                <Transcript attacker={lab.attacker} home={home} onEvent={setOpenEvent} />
+              </>
+            ),
+          },
+          {
+            id: "devices",
+            label: "Device Problems",
+            content: () => (
+              <DevicesTab lab={lab} busy={busy} onScan={tools.scan} onConnect={tools.connect} onEvent={setOpenEvent} />
+            ),
+          },
+          {
+            id: "audit",
+            label: "Audit Log",
+            content: () => <AuditLog lab={lab} readAudit={readAudit} onEvent={setOpenEvent} />,
+          },
+          {
+            id: "gateway",
+            label: "Gateway Log",
+            content: () => (
+              <GatewayLog events={lab.events} home={home} incidents={lab.incidents} onEvent={setOpenEvent} />
+            ),
+          },
+        ]}
+      />
+      <p className="muted lab-end">
+        This lab is yours alone. It ends at{" "}
+        {new Date(lab.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} if left idle.
+      </p>
+      <EventDialog seq={openEvent} home={home} readEvent={readEvent} onClose={() => setOpenEvent(null)} />
     </>
   );
 }

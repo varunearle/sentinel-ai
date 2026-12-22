@@ -1,5 +1,5 @@
-import type { Check, Device } from "@/lib/api";
-import { clockTime, deviceName } from "@/lib/describe";
+import type { Check, Device, HomeDevice } from "@/lib/api";
+import { clockTime, labelOf } from "@/lib/describe";
 import { EventLinks } from "./EventLinks";
 
 type OnEvent = (seq: number) => void;
@@ -29,7 +29,9 @@ const CONFIDENCE = {
 };
 const OTHER_RESULT = { passed: "Passed", not_applicable: "Not applicable" } as const;
 
-export function DeviceEntry({ device, onEvent }: { device: Device; onEvent: OnEvent }) {
+type Props = { device: Device; name: HomeDevice | undefined; onEvent: OnEvent };
+
+export function DeviceEntry({ device, name, onEvent }: Props) {
   const found = device.checks.filter((c) => c.result === "found");
   const others = device.checks.filter((c) => c.result !== "found");
   const services = device.services.map((s) => `${s.port} ${s.tls ? "encrypted" : "plain"}`).join(", ");
@@ -37,17 +39,21 @@ export function DeviceEntry({ device, onEvent }: { device: Device; onEvent: OnEv
   return (
     <article className={device.answered_last_scan ? "device" : "device gone"}>
       <header>
-        <h3>{deviceName(device)}</h3>
-        <span className="muted">{device.type}</span>
-        {device.decoy && <span className="flag">Decoy. Weak on purpose, holds nothing real</span>}
+        <h3>{name ? labelOf(name) : (device.model ?? device.hostname ?? "Unknown device")}</h3>
+        <span className="muted">{[device.model, `looks like: ${device.type}`].filter(Boolean).join(", ")}</span>
+        {device.decoy && <span className="flag">Weak on purpose, holds nothing real</span>}
         {!device.registered && <span className="flag">Not registered by the owner</span>}
         {!device.answered_last_scan && (
-          <span className="flag">Did not answer the last scan. Last seen {clockTime(device.last_seen)}</span>
+          <span className="flag">Did not answer the last check. Last seen {clockTime(device.last_seen)}</span>
         )}
       </header>
       <dl>
         <div>
-          <dt>Address</dt>
+          <dt>Status</dt>
+          <dd>{device.answered_last_scan ? "Answered the last check" : "Did not answer"}</dd>
+        </div>
+        <div>
+          <dt>IP address</dt>
           <dd>{device.ip}</dd>
         </div>
         <div>
@@ -74,6 +80,8 @@ export function DeviceEntry({ device, onEvent }: { device: Device; onEvent: OnEv
           ))}
         </ul>
       )}
+
+      {!device.decoy && found.length === 0 && <p>No problems found by the {device.checks.length} checks.</p>}
 
       <details>
         <summary>

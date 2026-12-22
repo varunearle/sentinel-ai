@@ -1,0 +1,62 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AttackStep, LabState } from "./api";
+import { IDLE, runDemo, type DemoState } from "./demo";
+
+const wait = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
+  });
+
+type Lab = {
+  lab: LabState | null;
+  attackNow: (step: AttackStep) => Promise<LabState>;
+  resetNow: () => Promise<LabState>;
+  reset: () => Promise<void>;
+};
+
+/** Runs the guided demo once at a time, and stops it before a reset. */
+export function useDemo({ lab, attackNow, resetNow, reset }: Lab) {
+  const [demo, setDemo] = useState<DemoState>(IDLE);
+  const running = useRef<{ control: AbortController; ended: Promise<DemoState> } | null>(null);
+
+  useEffect(() => () => running.current?.control.abort(), []);
+
+  // A reset elsewhere, such as in another tab, makes an old result meaningless.
+  const generation = lab?.generation;
+  useEffect(() => {
+    if (!running.current) setDemo(IDLE);
+  }, [generation]);
+
+  const start = useCallback(
+    async (from: number) => {
+      if (running.current || !lab) return;
+      const control = new AbortController();
+      const ended = runDemo(
+        { attack: attackNow, reset: resetNow, wait, report: setDemo, signal: control.signal },
+        lab,
+        from,
+      );
+      running.current = { control, ended };
+      await ended;
+      running.current = null;
+    },
+    [lab, attackNow, resetNow],
+  );
+
+  const stop = useCallback(() => {
+    running.current?.control.abort();
+    setDemo((d) => (d.phase === "running" ? { ...d, message: "Stopping after this step." } : d));
+  }, []);
+
+  const resetAll = useCallback(async () => {
+    const run = running.current;
+    run?.control.abort();
+    await run?.ended;
+    await reset();
+    setDemo(IDLE);
+  }, [reset]);
+
+  return { demo, start: () => start(0), resume: () => start(demo.step), stop, resetAll };
+}

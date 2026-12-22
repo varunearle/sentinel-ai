@@ -1,10 +1,10 @@
-import type { Action, Decision, Device } from "@/lib/api";
+import type { Action, Decision, HomeDevice } from "@/lib/api";
 import { addressName, clockTime } from "@/lib/describe";
 import { EventLinks } from "./EventLinks";
 
 type Props = {
   actions: Action[];
-  devices: Device[];
+  home: HomeDevice[];
   busy: string | null;
   onDecide: (id: string, decision: Decision) => void;
   onEvent: (seq: number) => void;
@@ -16,7 +16,7 @@ function headline(action: Action): string {
     case "pending_approval":
       return `${verb} this household device?`;
     case "active":
-      return action.kind === "block" ? "Blocked, confirmed by a test" : "Diverted to the decoy, confirmed by a test";
+      return action.kind === "block" ? "Blocked, confirmed by a test" : "Diverted to the fake camera, confirmed by a test";
     case "unconfirmed":
       return `${verb} is set, but the test did not confirm it`;
     case "rejected":
@@ -35,11 +35,11 @@ function effect(action: Action): string {
     return "Nothing has been changed. The policy never acts on a household device by itself.";
   if (action.status !== "active" && action.status !== "unconfirmed") return "";
   if (action.kind === "divert")
-    return "Requests to the real camera are answered by the decoy. The sender is not told. It has no time limit.";
+    return "Requests to the real camera are answered by the fake camera. The sender is not told. It has no time limit.";
   return `Every request is stopped at the gateway until ${clockTime(action.expires_at ?? "")}. New requests do not extend this.`;
 }
 
-function ActionEntry({ action, devices, busy, onDecide, onEvent }: Omit<Props, "actions"> & { action: Action }) {
+function ActionEntry({ action, home, busy, onDecide, onEvent }: Omit<Props, "actions"> & { action: Action }) {
   const waiting = action.status === "pending_approval";
   const inForce = action.status === "active" || action.status === "unconfirmed";
   const check = action.checks.at(-1);
@@ -65,7 +65,7 @@ function ActionEntry({ action, devices, busy, onDecide, onEvent }: Omit<Props, "
         )}
       </div>
       <p>
-        Action {action.number} on {addressName(action.source_ip, devices)}, at score {action.score}. {text}
+        Action {action.number} on {addressName(action.source_ip, home)}, at score {action.score}. {text}
       </p>
       {check && (
         <p className={check.passed ? "muted" : "flag"}>
@@ -75,7 +75,7 @@ function ActionEntry({ action, devices, busy, onDecide, onEvent }: Omit<Props, "
       )}
       {action.timing && (
         <p>
-          Block in force {action.timing.enforced_ms} ms after the honeytoken was used, confirmed after{" "}
+          Block in force {action.timing.enforced_ms} ms after the fake key was used, confirmed after{" "}
           {action.timing.confirmed_ms} ms. <EventLinks events={[action.timing.token_event]} onEvent={onEvent} />{" "}
           <span className="muted">Measured inside this simulation, not on a real router.</span>
         </p>
@@ -88,7 +88,7 @@ export function Response({ actions, ...rest }: Props) {
   if (actions.length === 0) return null;
   return (
     <>
-      <h4>Response</h4>
+      <h4>What SENTINEL did</h4>
       <ul className="actions">
         {actions.map((action) => (
           <ActionEntry key={action.id} action={action} {...rest} />

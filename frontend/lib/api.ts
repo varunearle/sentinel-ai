@@ -1,8 +1,10 @@
 // Typed client for the lab API. The token goes in a header, never in a URL.
 
+import { isLabState } from "./check";
+
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 
-export type HomeDevice = { key: string; label: string; connected: boolean };
+export type HomeDevice = { key: string; label: string; ip: string; connected: boolean };
 
 export type Check = {
   id: string;
@@ -121,6 +123,7 @@ export type Action = {
   kind: "divert" | "block";
   source_ip: string;
   household: boolean;
+  approved: boolean;
   score: number;
   created_at: string;
   status: "pending_approval" | "unconfirmed" | "active" | "rejected" | "undone" | "expired" | "replaced";
@@ -168,6 +171,7 @@ export type Investigation = {
 
 export type LabState = {
   generation: number;
+  reset_at: string | null;
   expires_at: string;
   home: HomeDevice[];
   devices: Device[];
@@ -216,23 +220,39 @@ async function call<T>(method: string, path: string, token?: string, body?: unkn
   return data as T;
 }
 
+/** A lab state, checked before any component reads it. */
+async function callState(method: string, path: string, token: string, body?: unknown): Promise<LabState> {
+  return checked(await call<unknown>(method, path, token, body));
+}
+
+function checked(state: unknown): LabState {
+  if (!isLabState(state)) {
+    throw new ApiError(502, "bad_answer", "The lab server sent an answer this page cannot read.");
+  }
+  return state;
+}
+
 export const api = {
-  create: () => call<{ token: string; state: LabState }>("POST", "/api/session"),
-  state: (token: string, after: number) => call<LabState>("GET", `/api/state?after=${after}`, token),
-  scan: (token: string, after: number) => call<LabState>("POST", `/api/scan?after=${after}`, token),
+  create: async () => {
+    const created = await call<{ token?: unknown; state?: unknown }>("POST", "/api/session");
+    if (typeof created.token !== "string") checked(null);
+    return { token: created.token as string, state: checked(created.state) };
+  },
+  state: (token: string, after: number) => callState("GET", `/api/state?after=${after}`, token),
+  scan: (token: string, after: number) => callState("POST", `/api/scan?after=${after}`, token),
   attack: (token: string, after: number, step: AttackStep) =>
-    call<LabState>("POST", `/api/attack/${step}?after=${after}`, token),
+    callState("POST", `/api/attack/${step}?after=${after}`, token),
   scenario: (token: string, after: number, name: Scenario) =>
-    call<LabState>("POST", `/api/scenario/${name}?after=${after}`, token),
-  reset: (token: string) => call<LabState>("POST", "/api/session/reset", token),
+    callState("POST", `/api/scenario/${name}?after=${after}`, token),
+  reset: (token: string) => callState("POST", "/api/session/reset", token),
   event: (token: string, seq: number) => call<GatewayEvent>("GET", `/api/events/${seq}`, token),
   decide: (token: string, after: number, id: string, decision: Decision) =>
-    call<LabState>("POST", `/api/actions/${id}/${decision}?after=${after}`, token),
+    callState("POST", `/api/actions/${id}/${decision}?after=${after}`, token),
   investigate: (token: string, after: number, incident: number) =>
-    call<LabState>("POST", `/api/incidents/${incident}/investigate?after=${after}`, token),
+    callState("POST", `/api/incidents/${incident}/investigate?after=${after}`, token),
   audit: (token: string) => call<{ entries: AuditEntry[] }>("GET", "/api/audit", token),
   connect: (token: string, after: number, key: string, connected: boolean) =>
-    call<LabState>("POST", `/api/home/${encodeURIComponent(key)}/connection?after=${after}`, token, {
+    callState("POST", `/api/home/${encodeURIComponent(key)}/connection?after=${after}`, token, {
       connected,
     }),
 };

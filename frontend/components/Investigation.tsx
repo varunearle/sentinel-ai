@@ -1,12 +1,12 @@
-import type { Action, Claim, Device, Investigation as Report } from "@/lib/api";
-import { addressName, clockTime } from "@/lib/describe";
+import type { Action, Claim, HomeDevice, Investigation as Report } from "@/lib/api";
+import { addressName, clockTime, withNames } from "@/lib/describe";
 import { EventLinks } from "./EventLinks";
 
 type OnEvent = (seq: number) => void;
 type Props = {
   report: Report;
   actions: Action[];
-  devices: Device[];
+  home: HomeDevice[];
   busy: string | null;
   aiAvailable: boolean;
   newerEvidence: boolean;
@@ -17,18 +17,18 @@ type Props = {
 const RECOMMENDED: Record<string, string> = {
   monitor: "keep watching",
   alert: "alert the owner",
-  divert: "divert to the decoy",
+  divert: "divert to the fake camera",
   block: "block",
   request_approval: "ask the owner to approve a block",
 };
 const inWords = (action: string) => RECOMMENDED[action] ?? action;
 
-function Claims({ claims, onEvent }: { claims: Claim[]; onEvent: OnEvent }) {
+function Claims({ claims, home, onEvent }: { claims: Claim[]; home: HomeDevice[]; onEvent: OnEvent }) {
   return (
     <ul className="claims">
       {claims.map((claim, i) => (
         <li key={i}>
-          {claim.text} <EventLinks events={claim.events} onEvent={onEvent} />
+          {withNames(claim.text, home)} <EventLinks events={claim.events} onEvent={onEvent} />
         </li>
       ))}
     </ul>
@@ -48,7 +48,7 @@ function whatWasDone(actions: Action[]): string {
 }
 
 export function Investigation(props: Props) {
-  const { report, actions, devices, busy, aiAvailable, newerEvidence, onInvestigate, onEvent } = props;
+  const { report, actions, home, busy, aiAvailable, newerEvidence, onInvestigate, onEvent } = props;
   const check = actions[0]?.checks.at(-1);
   const steps = (phase: string) => report.steps.filter((s) => s.phase === phase);
   const { review } = report;
@@ -56,28 +56,36 @@ export function Investigation(props: Props) {
   return (
     <div className="investigation">
       <div className="bar">
-        <h4>Investigation</h4>
+        <h4>Investigation report</h4>
         <button type="button" disabled={busy !== null || report.ai_running} onClick={onInvestigate}>
           {report.ai_running ? "AI is working" : "Investigate again"}
         </button>
       </div>
       <p>
-        <strong>{report.made_by === "ai" ? `Written by AI (${report.model})` : "Written by fixed rules, not by AI"}</strong>
+        <strong className="source">
+          {report.made_by === "ai" ? "AI-generated investigation" : "Rule-based investigation"}
+        </strong>{" "}
         <span className="muted">
-          {" "}
-          at {clockTime(report.started_at)}, took {report.duration_ms} ms.
+          {report.made_by === "ai" ? `Written by ${report.model}` : "Written by fixed rules, not by AI"} at{" "}
+          {clockTime(report.started_at)}, took {report.duration_ms} ms.
         </span>
       </p>
       {report.ai_note && <p className="muted">{report.ai_note}</p>}
       {report.ai_running && <p className="muted">The AI investigator is reading the evidence. The response is already done.</p>}
       {newerEvidence && <p className="muted">Newer events came in after this report.</p>}
 
+      <h4>What happened</h4>
+      <Claims home={home} claims={report.summary} onEvent={onEvent} />
+      <p>Confidence: {report.confidence}</p>
+      <h4>What is uncertain</h4>
+      <Claims home={home} claims={report.uncertain} onEvent={onEvent} />
+      <h4>How it was handled, step by step</h4>
       <ol className="loop">
         <li>
           <strong>Observe</strong>
           {steps("observe").map((s, i) => (
             <p key={i}>
-              {s.text} <EventLinks events={s.events} onEvent={onEvent} />
+              {withNames(s.text, home)} <EventLinks events={s.events} onEvent={onEvent} />
             </p>
           ))}
         </li>
@@ -85,17 +93,17 @@ export function Investigation(props: Props) {
           <strong>Investigate</strong>
           {steps("investigate").map((s, i) => (
             <p key={i}>
-              <code>{s.tool}</code> {s.text}
+              <code>{s.tool}</code> {withNames(s.text, home)}
             </p>
           ))}
         </li>
         <li>
           <strong>Decide</strong>
           <p>
-            Recommendation: {inWords(report.recommended_action)}, for {addressName(report.target_ip, devices)}.
+            Recommendation: {inWords(report.recommended_action)}, for {addressName(report.target_ip, home)}.
           </p>
           <p className={review.accepted ? "" : "flag"}>
-            Policy engine {review.accepted ? "accepted" : "refused"} it. {review.reason}
+            Policy engine {review.accepted ? "accepted" : "refused"} it. {withNames(review.reason, home)}
           </p>
         </li>
         <li>
@@ -115,20 +123,16 @@ export function Investigation(props: Props) {
         </li>
       </ol>
 
-      <h4>Summary</h4>
-      <Claims claims={report.summary} onEvent={onEvent} />
-      <p>Confidence: {report.confidence}</p>
-      <h4>What is uncertain</h4>
-      <Claims claims={report.uncertain} onEvent={onEvent} />
-      <details>
-        <summary>Affected devices and timeline in this report</summary>
+      <details open>
+        <summary>Affected devices and timeline</summary>
         {report.affected_devices.length > 0 && (
           <Claims
-            claims={report.affected_devices.map((d) => ({ ...d, text: `${addressName(d.ip, devices)}. ${d.text}` }))}
+            home={home}
+            claims={report.affected_devices.map((d) => ({ ...d, text: `${d.ip}: ${d.text}` }))}
             onEvent={onEvent}
           />
         )}
-        <Claims claims={report.timeline} onEvent={onEvent} />
+        <Claims home={home} claims={report.timeline} onEvent={onEvent} />
       </details>
       {!aiAvailable && report.made_by === "rules" && (
         <p className="muted">The AI can only read evidence and recommend. Fixed rules decide, with or without it.</p>
