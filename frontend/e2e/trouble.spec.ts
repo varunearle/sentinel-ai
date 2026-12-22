@@ -1,0 +1,166 @@
+// What happens when things go wrong, or when somebody clicks at the wrong moment.
+import { expect, test } from "@playwright/test";
+import { attack, decisions, fail, message, open, serverState, step, story, wires } from "./helpers";
+
+const run = "Run guided demo";
+
+test("waking server: it says so, then starts", async ({ page }) => {
+  await page.route("**/api/session", async (route) => {
+    await new Promise((r) => setTimeout(r, 7000));
+    await route.continue();
+  });
+  await page.goto("/");
+  await expect(page.getByText("Setting up your lab")).toBeVisible();
+  await expect(page.getByText("SENTINEL server is waking up. This may take a moment.")).toBeVisible();
+  await expect(page.getByRole("button", { name: run })).toBeEnabled({ timeout: 15_000 });
+});
+
+test("no backend: an error with a retry that works", async ({ page }) => {
+  await page.route("**/api/**", (route) => route.abort());
+  await page.goto("/");
+  await expect(page.getByText("Cannot start the lab yet")).toBeVisible();
+  await expect(page.locator(".map")).toHaveCount(0);
+  await page.unroute("**/api/**");
+  await page.getByRole("button", { name: "Try again now" }).click();
+  await expect(page.getByRole("button", { name: run })).toBeEnabled();
+});
+
+test("a broken answer is an error, not a crash", async ({ page }) => {
+  await page.route("**/api/session", (route) =>
+    route.fulfill({
+      status: 201,
+      headers: { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" },
+      body: JSON.stringify({ token: "x", state: { events: "nonsense" } }),
+    }),
+  );
+  await page.goto("/");
+  await expect(page.getByText("sent an answer this page cannot read")).toBeVisible();
+});
+
+test("a lost connection is never shown as live", async ({ page }) => {
+  await open(page);
+  await attack(page);
+  await page.route("**/api/**", (route) => route.abort());
+  await expect(story(page)).toContainText("Connection lost. Not live: shown as of", { timeout: 10_000 });
+  await expect(page.locator(".map .caption")).toContainText("Not live.");
+  await expect(page.locator(".wire.moving")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: run })).toBeDisabled();
+  await expect(decisions(page).getByRole("button", { name: "Undo block" })).toBeDisabled();
+  await page.unroute("**/api/**");
+  await page.getByRole("button", { name: "Try again now" }).click();
+  await expect(page.getByText("Connected, live")).toBeVisible();
+});
+
+test("a slow server is not shown as live either", async ({ page }) => {
+  await open(page);
+  await page.route("**/api/state**", async (route) => {
+    await new Promise((r) => setTimeout(r, 14_000));
+    await route.continue().catch(() => undefined);
+  });
+  await expect(story(page)).toContainText("SENTINEL server is slow or waking up", { timeout: 15_000 });
+});
+
+test("a failed attack step is not shown as done", async ({ page }) => {
+  await open(page);
+  await page.route("**/api/attack/scan**", (route) => fail(route, 500, "The server had a problem."));
+  await step(page, 1).click();
+  await expect(page.getByRole("alert").filter({ hasText: "The server had a problem." })).toBeVisible();
+  await expect(step(page, 1)).not.toContainText("Done:");
+  await expect(story(page)).toContainText("The home is quiet.");
+});
+
+test("a failed undo does not claim the block ended", async ({ page }) => {
+  await open(page);
+  await attack(page);
+  await page.route("**/undo**", (route) => fail(route, 500, "The server had a problem."));
+  await decisions(page).getByRole("button", { name: "Undo block" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "The server had a problem." })).toBeVisible();
+  await expect(story(page)).toContainText("SENTINEL blocked the unknown device");
+  await expect(page.locator(".node.blocked")).toHaveCount(1);
+});
+
+test("fast double clicks send one request", async ({ page }) => {
+  const posts: string[] = [];
+  page.on("request", (r) => r.method() === "POST" && posts.push(new URL(r.url()).pathname));
+  await open(page);
+  const twice = (name: string) =>
+    page.getByRole("button", { name }).first().evaluate((b: HTMLButtonElement) => (b.click(), b.click(), b.click()));
+  await twice("Infected owner's phone");
+  await expect(decisions(page).getByRole("button", { name: "Approve" })).toBeVisible();
+  await twice("Approve");
+  await expect(story(page)).toContainText("The owner approved the block.");
+  expect(posts.filter((p) => p.includes("/scenario/"))).toHaveLength(1);
+  expect(posts.filter((p) => p.endsWith("/approve"))).toHaveLength(1);
+});
+
+test("the demo starts once, can be stopped, and continues where it stopped", async ({ page }) => {
+  const posts: string[] = [];
+  page.on("request", (r) => r.method() === "POST" && r.url().includes("/attack/") && posts.push(r.url()));
+  await open(page);
+  await page.getByRole("button", { name: run }).evaluate((b: HTMLButtonElement) => (b.click(), b.click()));
+  await expect(message(page)).toContainText("Step 1 is done.");
+  expect(posts).toHaveLength(1);
+  await expect(step(page, 2)).toBeDisabled();
+  await page.getByRole("button", { name: "Stop the demo" }).click();
+  await expect(message(page)).toContainText("Stopped before step 2 of 4.");
+  await page.waitForTimeout(6000);
+  expect(posts).toHaveLength(1);
+  await page.getByRole("button", { name: "Continue from step 2" }).click();
+  await expect(message(page)).toContainText("All four steps ran.", { timeout: 40_000 });
+  expect(posts).toHaveLength(4);
+});
+
+test("a step that fails stops the demo and can be tried again", async ({ page }) => {
+  await open(page);
+  await page.route("**/api/attack/password**", (route) => fail(route, 503, "The server is busy."));
+  await page.getByRole("button", { name: run }).click();
+  await expect(message(page)).toContainText("Step 2 could not be completed. The server is busy.", { timeout: 20_000 });
+  await expect(step(page, 2)).not.toContainText("Done:");
+  await expect(message(page)).not.toContainText("All four");
+  await page.unroute("**/api/attack/password**");
+  await page.getByRole("button", { name: "Continue from step 2" }).click();
+  await expect(message(page)).toContainText("All four steps ran.", { timeout: 40_000 });
+});
+
+test("reset during the demo stops it and leaves nothing behind", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: run }).click();
+  await expect(message(page)).toContainText("Step 2 is done.", { timeout: 20_000 });
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(message(page)).toContainText("Runs the four steps below");
+  await page.waitForTimeout(6000);
+  const state = await serverState(page);
+  expect([state.incidents, state.actions, state.honeytokens, state.attacker.log]).toEqual([[], [], [], []]);
+  await expect(story(page)).toContainText("The home is quiet.");
+});
+
+test("reset during a slow step does not let the old step into the new lab", async ({ page }) => {
+  await open(page);
+  await page.route("**/api/attack/scan**", async (route) => {
+    await new Promise((r) => setTimeout(r, 2500));
+    await route.continue();
+  });
+  await page.getByRole("button", { name: run }).click();
+  await expect(message(page)).toContainText("Step 1 of 4");
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await page.waitForTimeout(5000);
+  await expect(story(page)).toContainText("The home is quiet.");
+  expect((await serverState(page)).incidents).toEqual([]);
+  await expect(page.getByRole("button", { name: run })).toBeEnabled();
+});
+
+test("reset clears a pending approval and the demo starts clean after an attack", async ({ page }) => {
+  await open(page);
+  await attack(page, 2);
+  await page.getByRole("button", { name: "Infected owner's phone" }).click();
+  await expect(decisions(page).getByRole("button", { name: "Approve" })).toBeVisible();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(story(page)).toContainText("The home is quiet.");
+  await expect(decisions(page).getByRole("button")).toHaveCount(0);
+  for (const kind of ["suspicious", "diverted", "blocked"]) await expect(wires(page, kind)).toHaveCount(0);
+
+  await attack(page, 1);
+  await page.getByRole("button", { name: run }).click();
+  await expect(message(page)).toContainText("All four steps ran.", { timeout: 40_000 });
+  expect((await serverState(page)).generation).toBe(3);
+});
