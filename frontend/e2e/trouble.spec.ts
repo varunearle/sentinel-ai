@@ -174,12 +174,16 @@ test("only a report the AI wrote is called AI-generated", async ({ page }) => {
   await page.route("**/api/state**", async (route) => {
     const response = await route.fetch();
     const state = await response.json();
-    for (const report of state.investigations) Object.assign(report, { made_by: "ai", model: "test-model" });
+    for (const report of state.investigations) {
+      const steps = report.steps.filter((s: { phase: string }) => s.phase !== "investigate");
+      Object.assign(report, { made_by: "ai", model: "test-model", steps });
+    }
     await route.fulfill({ response, json: state });
   });
   await expect(heading("AI-generated investigation")).toBeVisible();
   await expect(heading("Rule-based investigation")).toHaveCount(0);
   await expect(page.getByRole("tabpanel")).toContainText("Written by test-model");
+  await expect(page.getByRole("tabpanel")).toContainText("No further records were looked up.");
 });
 
 test("reset still works while another request is running", async ({ page }) => {

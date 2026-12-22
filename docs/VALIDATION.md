@@ -13,7 +13,7 @@ All of this was run on 22 December 2026 (IST) on our own simulated system. "NOT 
 | README followed in a clean clone | installs, builds and starts. Backend 363 of 363, browser 52 of 53, see below | below |
 | Known problems in dependencies | none found by `pip-audit` and `npm audit` | below |
 | Secrets in the whole Git history | none found | below |
-| Real AI report | **NOT RUN**, no key was set on the server | below |
+| Real AI report, live site | 3 of 3 checked reports accepted with `gemini-3.5-flash-lite`, added after v1.0 | below |
 | 40 visitors at once | 40 of 40 finished, slowly | [load-40-visitors.json](checkpoint-5/load-40-visitors.json) |
 | Real cold start of the server | **NOT RUN**, see below | below |
 
@@ -110,10 +110,26 @@ only as marked data. Visitors of the live site cannot type any free text. These 
 
 ## AI providers
 
-**No real AI report has been made. NOT RUN.** The live server had no key. Both providers were tested with their real libraries and made-up
+This part was added after the v1.0 tag, on the same day, when a Google key was set on the live server. The backend code did not change.
+
+- **`gemini-helium`: no report.** In 4 attacks between 17:28 and 17:40 IST, Google answered with errors or too slowly. A direct
+  call from our computer gave the reason: 503, high demand. Fixed rules wrote the report where the AI failed, and the
+  attacker was blocked every time.
+- **`gemini-3.5-flash-lite`: works.** From 17:49 IST we read 3 reports in 3 separate labs. All passed the report checks, cited
+  stored events and recommended the block that the fixed rules had already made. They took 7.3, 9.0 and 19.9 seconds.
+  It looked up no further records with its tools, so the tool loop is still tested only with made-up answers.
+- Then all release scenarios passed again on the live site, on laptop and phone size:
+  [live-walk-ai.txt](checkpoint-5/live-walk-ai.txt), [laptop picture](checkpoint-5/desktop-ai-report.png),
+  [phone picture](checkpoint-5/mobile-ai-report.png).
+- That check showed one flaw: step "Investigate" was empty when the AI looked up nothing. The page now says so. After the
+  fix, 367 of 367 [backend tests](checkpoint-5/backend-tests-ai.txt) and 54 of 54
+  [browser tests](checkpoint-5/browser-tests-local-ai.txt) passed on our computer.
+- Three reports show that it works. They do not measure how good or how reliable the AI is.
+- **Anthropic: NOT RUN** with a real key.
+
+Before that, both providers were tested with their real libraries and made-up
 answers: tool calls, a good report, planted instructions, errors 401, 403, 429 and 500, a timeout, broken and cut-off
-answers, and too many tool calls. In each failure the fixed rules wrote the report, and the block stayed. On the live site,
-every report says that fixed rules wrote it.
+answers, and too many tool calls. In each failure the fixed rules wrote the report, and the block stayed.
 
 ## Clean clone
 

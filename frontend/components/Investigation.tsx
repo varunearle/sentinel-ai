@@ -102,6 +102,9 @@ export function Investigation(props: Props) {
               <code>{s.tool}</code> {withNames(s.text, home)}
             </p>
           ))}
+          {steps("investigate").length === 0 && (
+            <p>The report was written from the recorded incident. No further records were looked up.</p>
+          )}
         </li>
         <li>
           <strong>Decide</strong>

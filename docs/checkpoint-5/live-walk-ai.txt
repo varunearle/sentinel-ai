@@ -1,0 +1,60 @@
+2026-12-22T12:20:13.561Z https://sentinel-ai-eight-psi.vercel.app {"status":"ok","source_type":"controlled_simulation","version":"c194a20d6370"}
+desktop  1 OK  clean session opens a lab
+desktop  2 OK  new lab checked its devices by itself: 6 problems on the first screen
+mobile  1 OK  clean session opens a lab
+mobile  2 OK  new lab checked its devices by itself: 6 problems on the first screen
+desktop  3 OK  map draws stored normal traffic
+mobile  3 OK  map draws stored normal traffic
+desktop        (real camera was tried first in this home, so step 2 ran again)
+desktop  4 OK  diversion: 1 requests answered by the decoy
+mobile        (real camera was tried first in this home, so step 2 ran again)
+mobile  4 OK  diversion: 1 requests answered by the decoy
+desktop  5 OK  diverted wording is the same in log, timeline and report
+mobile  5 OK  diverted wording is the same in log, timeline and report
+desktop  6 OK  fake key taken from the decoy
+mobile  6 OK  fake key taken from the decoy
+desktop  7 OK  fake key used on the lock, blocked. Server processing time 0.220606 ms, confirmed 0.262119 ms (perf_counter_ns)
+mobile  7 OK  fake key used on the lock, blocked. Server processing time 0.196824 ms, confirmed 0.233317 ms (perf_counter_ns)
+mobile  8 OK  61 follow-up requests all stopped
+desktop  8 OK  61 follow-up requests all stopped
+mobile  9 OK  AI report on the page: 2590 characters
+mobile 10 OK  report source shown (Written by gemini-3.5-flash-lite (Google) at 17:50:30, took ), evidence link opens the event
+mobile 11 OK  score, timeline, device problems and audit tabs
+mobile 12 OK  reload keeps the lab
+mobile 13 OK  undo ends the block, the diversion returns
+mobile 14 OK  owner's phone waits for approval
+mobile 15 OK  approve
+mobile 16 OK  repeat, and reject
+mobile 17 OK  guest visit scores 10, no action
+desktop  9 OK  AI report on the page: 2821 characters
+desktop 10 OK  report source shown (Written by gemini-3.5-flash-lite (Google) at 17:50:34, took ), evidence link opens the event
+desktop 11 OK  score, timeline, device problems and audit tabs
+desktop 12 OK  reload keeps the lab
+desktop 13 OK  undo ends the block, the diversion returns
+desktop 14 OK  owner's phone waits for approval
+desktop 15 OK  approve
+desktop 16 OK  repeat, and reject
+desktop 17 OK  guest visit scores 10, no action
+mobile 18 OK  guided demo ends with a red stopped line
+mobile 19 OK  reset leaves nothing and checks devices again
+mobile 20 OK  another visitor cannot reach this lab
+mobile 21 OK  notice about the old lab goes away with a new action
+mobile 22 OK  results page, no clipped cells
+mobile 23 OK  evidence links open
+mobile 24 OK  privacy and terms
+desktop 18 OK  guided demo ends with a red stopped line
+desktop 19 OK  reset leaves nothing and checks devices again
+desktop 20 OK  another visitor cannot reach this lab
+desktop 21 OK  notice about the old lab goes away with a new action
+desktop 22 OK  results page, no clipped cells
+      Attack runs completed | 30 | 30
+      Attacks detected | 30 of 30 | 30
+      Attacks contained | 30 of 30 | 30
+      Guest false alarms | 0 of 30 | 30
+      Owner's devices blocked without asking | 0 of 10 | 10
+      Server processing time to active block | 0.185 ms median (0.152 to 0.326) | 30
+      Server processing time to confirmed block | 0.220 ms median (0.181 to 84.904) | 30
+      Verification tests passed | 60 of 60 | 30
+desktop 23 OK  evidence links open
+desktop 24 OK  privacy and terms
+No console errors, failed requests, overflow, clipped panels or raw keys
