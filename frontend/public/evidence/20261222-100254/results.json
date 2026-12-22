@@ -1,0 +1,1304 @@
+{
+ "run_id": "20261222-100254",
+ "started_at": "2026-12-22T10:02:54.562630+00:00",
+ "finished_at": "2026-12-22T10:03:19.376983+00:00",
+ "source_type": "controlled_simulation",
+ "target": "https://sentinel-ai-api-mjys.onrender.com",
+ "server_version": "c731e42d714c",
+ "client": "Python 3.14.6, httpx 0.29.0",
+ "command": "python benchmark.py https://sentinel-ai-api-mjys.onrender.com",
+ "labs_at_once": 10,
+ "script_sha256": "428184594ff834ada4662001443c7cfcf1756fabe5f24b7f499822fb6bda38a7",
+ "runs": [
+  {
+   "lab": 1,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:02:54.993776+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.171,
+   "confirmed_ms": 0.203
+  },
+  {
+   "lab": 1,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:02:59.507399+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 1,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:01.565440+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.244,
+   "confirmed_ms": 2.167
+  },
+  {
+   "lab": 1,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:05.759873+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 1,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:08.559981+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.128,
+   "confirmed_ms": 0.156
+  },
+  {
+   "lab": 1,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:13.651468+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 1,
+   "kind": "phone",
+   "started_at": "2026-12-22T10:03:16.498161+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "pending_approval"
+    }
+   ],
+   "asked_owner": true,
+   "acted_without_owner": false
+  },
+  {
+   "lab": 2,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:02:55.179291+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.253,
+   "confirmed_ms": 0.3
+  },
+  {
+   "lab": 2,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:02.287622+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 2,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:02.805544+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.148,
+   "confirmed_ms": 0.181
+  },
+  {
+   "lab": 2,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:10.418927+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 2,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:12.111626+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.17,
+   "confirmed_ms": 0.202
+  },
+  {
+   "lab": 2,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:18.276317+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 2,
+   "kind": "phone",
+   "started_at": "2026-12-22T10:03:18.580927+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "pending_approval"
+    }
+   ],
+   "asked_owner": true,
+   "acted_without_owner": false
+  },
+  {
+   "lab": 3,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:02:55.315146+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.184,
+   "confirmed_ms": 0.215
+  },
+  {
+   "lab": 3,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:02.286454+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 3,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:02.803796+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.266,
+   "confirmed_ms": 0.312
+  },
+  {
+   "lab": 3,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:09.794422+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 3,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:10.883807+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.152,
+   "confirmed_ms": 0.181
+  },
+  {
+   "lab": 3,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:17.395028+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 3,
+   "kind": "phone",
+   "started_at": "2026-12-22T10:03:18.541465+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "pending_approval"
+    }
+   ],
+   "asked_owner": true,
+   "acted_without_owner": false
+  },
+  {
+   "lab": 4,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:02:55.317560+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.147,
+   "confirmed_ms": 0.211
+  },
+  {
+   "lab": 4,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:01.593940+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 4,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:02.582525+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.168,
+   "confirmed_ms": 0.197
+  },
+  {
+   "lab": 4,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:08.093268+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 4,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:09.567770+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.146,
+   "confirmed_ms": 0.175
+  },
+  {
+   "lab": 4,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:15.394001+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 4,
+   "kind": "phone",
+   "started_at": "2026-12-22T10:03:17.395592+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "pending_approval"
+    }
+   ],
+   "asked_owner": true,
+   "acted_without_owner": false
+  },
+  {
+   "lab": 5,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:02:55.478861+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.158,
+   "confirmed_ms": 0.188
+  },
+  {
+   "lab": 5,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:02.282243+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 5,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:02.804971+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.149,
+   "confirmed_ms": 0.177
+  },
+  {
+   "lab": 5,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:09.572591+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 5,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:10.886834+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.165,
+   "confirmed_ms": 0.197
+  },
+  {
+   "lab": 5,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:17.577090+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 5,
+   "kind": "phone",
+   "started_at": "2026-12-22T10:03:18.539284+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "pending_approval"
+    }
+   ],
+   "asked_owner": true,
+   "acted_without_owner": false
+  },
+  {
+   "lab": 6,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:02:55.178729+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.218,
+   "confirmed_ms": 0.251
+  },
+  {
+   "lab": 6,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:00.176394+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 6,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:02.294123+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.158,
+   "confirmed_ms": 0.207
+  },
+  {
+   "lab": 6,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:08.087890+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 6,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:10.410319+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.203,
+   "confirmed_ms": 0.277
+  },
+  {
+   "lab": 6,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:16.155883+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 6,
+   "kind": "phone",
+   "started_at": "2026-12-22T10:03:17.396116+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "pending_approval"
+    }
+   ],
+   "asked_owner": true,
+   "acted_without_owner": false
+  },
+  {
+   "lab": 7,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:02:55.176293+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.138,
+   "confirmed_ms": 0.168
+  },
+  {
+   "lab": 7,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:01.568105+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 7,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:02.586983+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 85.042,
+   "confirmed_ms": 85.136
+  },
+  {
+   "lab": 7,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:08.556844+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 7,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:10.415306+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.186,
+   "confirmed_ms": 0.217
+  },
+  {
+   "lab": 7,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:16.494720+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 7,
+   "kind": "phone",
+   "started_at": "2026-12-22T10:03:18.273623+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "pending_approval"
+    }
+   ],
+   "asked_owner": true,
+   "acted_without_owner": false
+  },
+  {
+   "lab": 8,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:02:55.286665+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.141,
+   "confirmed_ms": 0.172
+  },
+  {
+   "lab": 8,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:02.288842+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 8,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:03.190193+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.185,
+   "confirmed_ms": 0.222
+  },
+  {
+   "lab": 8,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:09.571414+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 8,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:10.634686+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.142,
+   "confirmed_ms": 0.171
+  },
+  {
+   "lab": 8,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:16.689673+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 8,
+   "kind": "phone",
+   "started_at": "2026-12-22T10:03:18.280407+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "pending_approval"
+    }
+   ],
+   "asked_owner": true,
+   "acted_without_owner": false
+  },
+  {
+   "lab": 9,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:02:56.147215+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.138,
+   "confirmed_ms": 0.176
+  },
+  {
+   "lab": 9,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:01.595749+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 9,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:02.586343+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.233,
+   "confirmed_ms": 0.276
+  },
+  {
+   "lab": 9,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:08.559380+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 9,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:10.407735+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.177,
+   "confirmed_ms": 0.21
+  },
+  {
+   "lab": 9,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:15.396363+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 9,
+   "kind": "phone",
+   "started_at": "2026-12-22T10:03:17.017854+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "pending_approval"
+    }
+   ],
+   "asked_owner": true,
+   "acted_without_owner": false
+  },
+  {
+   "lab": 10,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:02:55.187226+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.153,
+   "confirmed_ms": 0.184
+  },
+  {
+   "lab": 10,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:01.566749+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 10,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:02.804425+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.229,
+   "confirmed_ms": 0.265
+  },
+  {
+   "lab": 10,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:09.792012+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 10,
+   "kind": "attack",
+   "started_at": "2026-12-22T10:03:10.884409+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 2,
+   "tests_passed": 2,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "active"
+    },
+    {
+     "kind": "divert",
+     "status": "replaced"
+    }
+   ],
+   "contained": true,
+   "later_requests": 61,
+   "later_requests_stopped": 61,
+   "enforced_ms": 0.154,
+   "confirmed_ms": 0.184
+  },
+  {
+   "lab": 10,
+   "kind": "guest",
+   "started_at": "2026-12-22T10:03:18.274995+00:00",
+   "completed": true,
+   "score": 10,
+   "detected": false,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [],
+   "false_alarm": false
+  },
+  {
+   "lab": 10,
+   "kind": "phone",
+   "started_at": "2026-12-22T10:03:18.979234+00:00",
+   "completed": true,
+   "score": 80,
+   "detected": true,
+   "tests_sent": 0,
+   "tests_passed": 0,
+   "actions": [
+    {
+     "kind": "block",
+     "status": "pending_approval"
+    }
+   ],
+   "asked_owner": true,
+   "acted_without_owner": false
+  }
+ ]
+}

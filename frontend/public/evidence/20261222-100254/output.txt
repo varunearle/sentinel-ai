@@ -1,0 +1,72 @@
+run 20261222-100254 against https://sentinel-ai-api-mjys.onrender.com (version c731e42d714c)
+  1 lab  1 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.171 confirmed_ms=0.203
+  2 lab  1 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+  3 lab  1 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.244 confirmed_ms=2.167
+  4 lab  1 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+  5 lab  1 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.128 confirmed_ms=0.156
+  6 lab  1 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+  7 lab  1 phone  completed=True score=80 detected=True tests_sent=0 tests_passed=0 asked_owner=True acted_without_owner=False
+  8 lab  2 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.253 confirmed_ms=0.3
+  9 lab  2 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 10 lab  2 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.148 confirmed_ms=0.181
+ 11 lab  2 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 12 lab  2 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.17 confirmed_ms=0.202
+ 13 lab  2 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 14 lab  2 phone  completed=True score=80 detected=True tests_sent=0 tests_passed=0 asked_owner=True acted_without_owner=False
+ 15 lab  3 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.184 confirmed_ms=0.215
+ 16 lab  3 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 17 lab  3 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.266 confirmed_ms=0.312
+ 18 lab  3 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 19 lab  3 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.152 confirmed_ms=0.181
+ 20 lab  3 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 21 lab  3 phone  completed=True score=80 detected=True tests_sent=0 tests_passed=0 asked_owner=True acted_without_owner=False
+ 22 lab  4 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.147 confirmed_ms=0.211
+ 23 lab  4 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 24 lab  4 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.168 confirmed_ms=0.197
+ 25 lab  4 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 26 lab  4 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.146 confirmed_ms=0.175
+ 27 lab  4 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 28 lab  4 phone  completed=True score=80 detected=True tests_sent=0 tests_passed=0 asked_owner=True acted_without_owner=False
+ 29 lab  5 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.158 confirmed_ms=0.188
+ 30 lab  5 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 31 lab  5 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.149 confirmed_ms=0.177
+ 32 lab  5 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 33 lab  5 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.165 confirmed_ms=0.197
+ 34 lab  5 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 35 lab  5 phone  completed=True score=80 detected=True tests_sent=0 tests_passed=0 asked_owner=True acted_without_owner=False
+ 36 lab  6 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.218 confirmed_ms=0.251
+ 37 lab  6 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 38 lab  6 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.158 confirmed_ms=0.207
+ 39 lab  6 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 40 lab  6 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.203 confirmed_ms=0.277
+ 41 lab  6 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 42 lab  6 phone  completed=True score=80 detected=True tests_sent=0 tests_passed=0 asked_owner=True acted_without_owner=False
+ 43 lab  7 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.138 confirmed_ms=0.168
+ 44 lab  7 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 45 lab  7 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=85.042 confirmed_ms=85.136
+ 46 lab  7 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 47 lab  7 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.186 confirmed_ms=0.217
+ 48 lab  7 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 49 lab  7 phone  completed=True score=80 detected=True tests_sent=0 tests_passed=0 asked_owner=True acted_without_owner=False
+ 50 lab  8 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.141 confirmed_ms=0.172
+ 51 lab  8 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 52 lab  8 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.185 confirmed_ms=0.222
+ 53 lab  8 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 54 lab  8 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.142 confirmed_ms=0.171
+ 55 lab  8 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 56 lab  8 phone  completed=True score=80 detected=True tests_sent=0 tests_passed=0 asked_owner=True acted_without_owner=False
+ 57 lab  9 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.138 confirmed_ms=0.176
+ 58 lab  9 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 59 lab  9 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.233 confirmed_ms=0.276
+ 60 lab  9 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 61 lab  9 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.177 confirmed_ms=0.21
+ 62 lab  9 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 63 lab  9 phone  completed=True score=80 detected=True tests_sent=0 tests_passed=0 asked_owner=True acted_without_owner=False
+ 64 lab 10 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.153 confirmed_ms=0.184
+ 65 lab 10 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 66 lab 10 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.229 confirmed_ms=0.265
+ 67 lab 10 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 68 lab 10 attack completed=True score=80 detected=True tests_sent=2 tests_passed=2 contained=True later_requests=61 later_requests_stopped=61 enforced_ms=0.154 confirmed_ms=0.184
+ 69 lab 10 guest  completed=True score=10 detected=False tests_sent=0 tests_passed=0 false_alarm=False
+ 70 lab 10 phone  completed=True score=80 detected=True tests_sent=0 tests_passed=0 asked_owner=True acted_without_owner=False
+70 runs, 0 failed
