@@ -35,8 +35,13 @@ class Settings:
 
     traffic_every_seconds: float = 4.0
 
+    # Which commit is running. The host sets it. Test evidence quotes it.
+    version: str = "unknown"
+
     # Tests of detection alone turn this off. It cannot be set from outside.
     automatic_defence: bool = True
+    # Tests that reuse a stolen token turn this off. It cannot be set from outside either.
+    hide_tokens: bool = True
 
     # The optional AI investigator. Without a key the rule-based one is used.
     llm_provider: str = "anthropic"
@@ -61,6 +66,7 @@ def settings_from_env() -> Settings:
         db_path=os.environ.get("SENTINEL_DB", "sentinel.db"),
         allowed_origins=parsed,
         client_ip_header=os.environ.get("CLIENT_IP_HEADER", ""),
+        version=os.environ.get("RENDER_GIT_COMMIT", "")[:12] or "unknown",
         llm_provider=os.environ.get("LLM_PROVIDER", "anthropic").strip().lower(),
         llm_model=os.environ.get("LLM_MODEL", "").strip() or Settings.llm_model,
         llm_api_key=os.environ.get("ANTHROPIC_API_KEY", "").strip(),

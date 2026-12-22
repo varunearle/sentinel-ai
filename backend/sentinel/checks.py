@@ -102,7 +102,7 @@ def check_default_password(link: Link, device: Found) -> CheckResult:
                 return CheckResult(
                     DEFAULT_PASSWORD,
                     FOUND,
-                    f"Port {service.port} accepted the factory login {username} / {password}.",
+                    f"Port {service.port} accepted a well-known factory login (user {username}).",
                     (reply.seq,),
                 )
             if status == 401:

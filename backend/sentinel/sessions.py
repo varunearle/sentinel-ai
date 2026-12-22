@@ -94,6 +94,7 @@ class Lab:
     world: World
     generation: int = 1
     scans: int = 0
+    reset_at: str | None = None
 
     @property
     def home(self) -> Home:
@@ -156,6 +157,7 @@ class LabManager:
         lab.world = self._new_world()
         lab.scans = 0
         lab.generation += 1
+        lab.reset_at = now_iso()
 
     def _new_world(self) -> World:
         return World(self._clock, automatic_defence=self._settings.automatic_defence)
@@ -344,11 +346,17 @@ class LabManager:
         running = lab.world.investigations.running
         return {
             "generation": lab.generation,
+            "reset_at": lab.reset_at,
             "expires_at": datetime.fromtimestamp(self.expires_at(lab), UTC).isoformat(
                 timespec="seconds"
             ),
             "home": [
-                {"key": h.key, "label": h.label, "connected": lab.home.is_connected(h.key)}
+                {
+                    "key": h.key,
+                    "label": h.label,
+                    "ip": lab.home.ip(h.key),
+                    "connected": lab.home.is_connected(h.key),
+                }
                 for h in lab.home.hosts.values()
             ],
             "devices": self._store.devices(lab.id),
@@ -362,7 +370,7 @@ class LabManager:
                 {**{k: v for k, v in r.items() if k != "question"}, "ai_running": n in running}
                 for n, r in sorted(lab.world.investigations.reports.items())
             ],
-            "attacker": lab.world.attacker.state(),
+            "attacker": lab.world.attacker.state(hide_tokens=self._settings.hide_tokens),
             "events": self._store.events_after(lab.id, after),
         }
 

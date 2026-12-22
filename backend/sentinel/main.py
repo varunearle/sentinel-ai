@@ -143,7 +143,7 @@ After = Annotated[int, Query(ge=0, le=10_000_000)]
 def _add_routes(app: FastAPI, config: Settings) -> None:
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
-        return {"status": "ok", "source_type": SOURCE_TYPE}
+        return {"status": "ok", "source_type": SOURCE_TYPE, "version": config.version}
 
     @app.post("/api/session", status_code=201)
     async def create_session(request: Request) -> dict[str, Any]:

@@ -33,6 +33,7 @@ def app(tmp_path):
             requests_per_minute_per_lab=1000,
             # These tests are about detection. test_defence.py covers the response.
             automatic_defence=False,
+            hide_tokens=False,
         )
     )
 

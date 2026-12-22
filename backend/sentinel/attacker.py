@@ -48,7 +48,7 @@ class Attacker:
         }
         self._log = [*self._log, entry][-LOG_ENTRIES_KEPT:]
 
-    def state(self) -> dict[str, Any]:
+    def state(self, *, hide_tokens: bool = True) -> dict[str, Any]:
         return {
             "ready": {
                 "scan": True,
@@ -56,7 +56,7 @@ class Attacker:
                 "files": bool(self._logins),
                 "token": self._token is not None,
             },
-            "log": self._log,
+            "log": [_without_tokens(e) for e in self._log] if hide_tokens else self._log,
         }
 
     def _scan(self) -> list[Line]:
@@ -90,7 +90,7 @@ class Attacker:
                 status = reply.response.status if reply.response else None
                 if status == 200:
                     self._logins[device.ip] = (username, password)
-                    text = f"{device.ip} {device.model} accepted {username} / {password}."
+                    text = f"{device.ip} {device.model} accepted a factory default password."
                     return [Line(text, reply.seq)]
                 if status != 401:
                     break
@@ -149,3 +149,13 @@ class Attacker:
             verdict = "accepted" if reply.response.status == 200 else "rejected"
             lines.append(Line(f"{lock.ip} {lock.model} {verdict} the token.", reply.seq))
         return lines
+
+
+def _without_tokens(entry: dict[str, Any]) -> dict[str, Any]:
+    """The page is public, so it gets only the end of a token. The attacker keeps the rest."""
+
+    def hidden(match: re.Match[str]) -> str:
+        return f"lock_token = lk_(hidden, ends {match.group(1)[-4:]})"
+
+    lines = [{**line, "text": TOKEN_IN_FILE.sub(hidden, line["text"])} for line in entry["lines"]]
+    return {**entry, "lines": lines}

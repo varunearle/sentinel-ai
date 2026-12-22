@@ -18,6 +18,7 @@ def quiet_settings(tmp_path, **changes) -> Settings:
         "actions_per_minute_per_client": 1000,
         "requests_per_minute_per_lab": 2000,
         "llm_api_key": "",
+        "hide_tokens": False,
         **changes,
     }
     return Settings(**values)
