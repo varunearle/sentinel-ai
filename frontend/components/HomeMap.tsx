@@ -106,7 +106,8 @@ function withLabels(flows: Flow[]): { flow: Flow; label: string }[] {
       if (same.length === 0) return [];
       return [labelFor(kind, same.flatMap((f) => f.events).length, same.some((f) => f.usesFakeKey))];
     });
-    return { flow, label: parts.join(", ") };
+    // The fake key is the news. The counts are in the Gateway Log.
+    return { flow, label: parts.find((p) => p.startsWith("Fake key")) ?? parts.join(", ") };
   });
 }
 

@@ -101,7 +101,7 @@ test("results are counted from the runs, and failures are left out", () => {
   expect(value("Attack runs completed")).toBe("2");
   expect(value("Attacks contained")).toBe("1 of 2");
   expect(value("Guest false alarms")).toBe("1 of 1");
-  expect(value("Fake key used to block in force")).toBe("2.000 ms median (1.000 to 3.000)");
+  expect(value("Time from fake key use to active block")).toBe("2.000 ms median (1.000 to 3.000)");
   expect(value("Verification tests passed")).toBe("3 of 4");
   expect(value("Owner's devices blocked without asking")).toBeNull();
 });

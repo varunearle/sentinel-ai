@@ -112,12 +112,12 @@ export function metricsOf(report: Report | null): Metric[] {
       meaning: "An infected owner's phone used a fake key. SENTINEL has to ask the owner and change nothing before that.",
     },
     {
-      name: "Fake key used to block in force",
+      name: "Time from fake key use to active block",
       ...time((r) => r.enforced_ms),
       meaning: "Time on the server between the request with the fake key and the block being active.",
     },
     {
-      name: "Fake key used to block confirmed",
+      name: "Time from fake key use to confirmed block",
       ...time((r) => r.confirmed_ms),
       meaning: "The same start, until SENTINEL's own test request was stopped by the gateway.",
     },

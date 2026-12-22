@@ -164,3 +164,20 @@ test("reset clears a pending approval and the demo starts clean after an attack"
   await expect(message(page)).toContainText("All four steps ran.", { timeout: 40_000 });
   expect((await serverState(page)).generation).toBe(3);
 });
+
+test("only a report the AI wrote is called AI-generated", async ({ page }) => {
+  await open(page);
+  await attack(page);
+  const heading = (text: string) => page.getByRole("tabpanel").getByText(text, { exact: true });
+  await expect(heading("Rule-based investigation")).toBeVisible();
+  // The server used for tests has no AI key, so its answer is changed on the way to the page.
+  await page.route("**/api/state**", async (route) => {
+    const response = await route.fetch();
+    const state = await response.json();
+    for (const report of state.investigations) Object.assign(report, { made_by: "ai", model: "test-model" });
+    await route.fulfill({ response, json: state });
+  });
+  await expect(heading("AI-generated investigation")).toBeVisible();
+  await expect(heading("Rule-based investigation")).toHaveCount(0);
+  await expect(page.getByRole("tabpanel")).toContainText("Written by test-model");
+});

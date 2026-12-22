@@ -5,7 +5,7 @@ A simulated smart home that finds its weak devices and catches attackers with a 
 **Everything here is a controlled simulation.** Devices, firmware versions and passwords are invented. Nothing
 connects to a real device.
 
-## What works now (Checkpoints 1 to 3)
+## What works now (Checkpoints 1 to 4)
 
 - **Simulated home:** camera, lock, bulb, speaker, hub, owner's phone, and a guest phone that can join.
 - **Gateway:** the only path between devices. It stamps the real source address and records every request in SQLite.
@@ -16,8 +16,9 @@ connects to a real device.
 - **Separate labs:** one per visitor, with reset, expiry, session limits and rate limits.
 - **Decoy camera:** answers like the real camera and holds nothing real. The owner's page labels it. Its answers do not.
 - **Honeytoken:** a made-up lock token, new each time the decoy's backup file is opened. It opens nothing. The server
-  keeps its hash, who took it, when, and each use. The plain value stays only in what the attacker saw.
-- **Attacker console:** four fixed steps through the gateway: scan, try default passwords, open files, use the token.
+  keeps its hash, who took it, when, and each use. The page shows only its last
+  four characters.
+- **Attacker:** four fixed steps through the gateway: scan, try default passwords, open files, use the token.
   The attacker code cannot import the home or the decoy, and a test enforces that.
 - **Detection:** six rules, each linked to stored events. Everything one source does becomes one incident with a
   timeline. If a second device uses a stolen token, both belong to the same incident.
@@ -31,6 +32,12 @@ connects to a real device.
   same response again.
 - **Investigator:** a report for each incident, written by Claude if a key is set and by fixed rules if not. The page
   says which.
+
+- **Dashboard:** live map with the gateway in the middle, one sentence on what happened, risk score, and the owner's
+  Undo, Approve and Reject on the first screen. Every line on the map is a stored event.
+- **Guided demo:** runs the four real attack steps on the server with pauses. A step counts as done only when the
+  server's answer shows its result. It can be stopped, continued and reset.
+- **Results page:** calculated from the recorded runs of `backend/benchmark.py`. What was not measured says so.
 
 ## How the defence decides
 
@@ -108,6 +115,25 @@ In a second terminal:
     npm start
 
 Open http://localhost:3000.
+
+## Test the dashboard
+
+The browser tests use the installed Google Chrome and start both servers themselves if nothing runs on ports 8000 and
+3000. Build the page first.
+
+    cd frontend
+    npm run build
+    npm test
+
+`backend/tests/e2e_server.py` is the real app with higher rate limits. It is for these tests only.
+
+## Measure
+
+    cd backend
+    .venv/bin/python benchmark.py https://sentinel-ai-api-mjys.onrender.com
+
+It runs 30 attacks, 30 guest visits and 10 infected phones in 10 labs, and writes every run to
+`frontend/public/evidence/<run id>/`. Commit that folder and `frontend/evidence/latest.json` to update the Results page.
 
 ## Deploy
 
