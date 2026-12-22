@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: sentinel-ai-api
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # One process on purpose: labs live in memory.
+    startCommand: uvicorn --factory sentinel.main:create_app --host 0.0.0.0 --port $PORT --workers 1 --no-proxy-headers
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.14.6
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      # Render asks for this. Use the exact Vercel address, with no path.
+      - key: ALLOWED_ORIGINS
+        sync: false
