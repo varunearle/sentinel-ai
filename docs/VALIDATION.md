@@ -171,6 +171,14 @@ The Results page opened and four of its data files matched the repository. No pa
 backend tests passed on our computer. In the full browser run 93 of 94 passed. The other was a test that clicked in the
 moment in which clicks are now ignored. It was corrected and passed when its file was run again.
 
+## v2.1.1 on the public site: the AI report fix
+
+Checked on 22 December 2026 after the backend reported version `4c18cfe9f9be`. The guided demo ran to the end at both
+sizes with no page errors. In the first three attacks sent straight to the server, two reports came from the AI. The
+third got an error from Google that was not the overload answer, while five demos ran within about a minute. The cause is
+not known. Fixed rules wrote that report, and the attacker was blocked every time. Before the release, 429 of 429
+backend and 94 of 94 browser tests passed on our computer.
+
 ## Accuracy on harder cases (released in v2.1)
 
 20 harder attacks and 20 suspicious normal days, committed (`fc5c45f`) before any rule changed. A fixed seed put one of
