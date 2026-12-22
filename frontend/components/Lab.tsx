@@ -79,9 +79,8 @@ export function Lab() {
       delete document.documentElement.dataset.mode;
     };
   }, [isLive]);
-  // The 3D home still tells the simulated story, so live mode starts with the 2D map.
-  const [mapChosen, setMapChosen] = useState(false);
-  const mapView = isLive && !mapChosen ? "2d" : homeView.view;
+  // In live mode the 3D home animates the real traffic, so it is the default there too.
+  const mapView = homeView.view;
 
   if (!lab || answeredAt === null) return <Waiting since={since} now={now} problem={problem} onRetry={retry} />;
 
@@ -133,10 +132,7 @@ export function Lab() {
           demo={demo}
           view={mapView}
           failed3d={homeView.failed}
-          onView={(next) => {
-            setMapChosen(true);
-            homeView.choose(next);
-          }}
+          onView={homeView.choose}
           onFail3d={homeView.fail}
         />
         <div className="side">

@@ -77,6 +77,7 @@ export default function Home3D({ lab, arrivals, now, live, demo, onFail }: Props
   /** Set while Compare is open because the demo opened it, not the visitor. */
   const showing = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const liveMode = lab.live !== undefined;
   const state = sceneState(lab);
   const door = doorOpening(lab, arrivals);
   const items = itemsOf(lab, door !== null && now < door.until);
@@ -279,10 +280,14 @@ export default function Home3D({ lab, arrivals, now, live, demo, onFail }: Props
         {!live
           ? "Not live. This is the last state the server sent."
           : view === "compare"
-            ? "A guest visit switches the lamp. Only the home camera shows it."
+            ? liveMode
+              ? "Both camera views, rendered here. The real camera is on its own address."
+              : "A guest visit switches the lamp. Only the home camera shows it."
             : route
               ? `${recent ? "Live" : "End of the demo. Last request"}: ${routeInWords(route, lab)}.`
-              : "No attack at this moment. The normal traffic of the house is in the Gateway Log."}
+              : liveMode
+                ? "No request at this moment. Real traffic only appears when a computer sends one."
+                : "No attack at this moment. The normal traffic of the house is in the Gateway Log."}
         {chosen && <strong> {`${chosen.name}: ${chosen.state}.`}</strong>}
       </p>
     </div>
