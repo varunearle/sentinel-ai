@@ -5,11 +5,10 @@ import {
 import { Lcd } from "./lcd";
 
 export const CLOCK = 16_000_000;
-const BAUD = 9600;
 const FLASH_BYTES = 0x8000;
 
 /** What the parts on the board show right now. Read from the chip's pins, never from the page's wishes. */
-export type Parts = { servo: number | null; pins: boolean[]; sound: boolean; lcd: [string, string] };
+export type Parts = { servo: number | null; lit: Record<string, boolean>; sound: boolean; lcd: [string, string] };
 
 /** Intel HEX, as arduino-cli writes it. */
 export function loadHex(text: string): Uint16Array {
@@ -23,7 +22,16 @@ export function loadHex(text: string): Uint16Array {
   return new Uint16Array(bytes.buffer);
 }
 
-export type Wiring = { servo?: number; buzzer?: number; lcd?: { rs: number; e: number; d: [number, number, number, number] } };
+export type Wiring = {
+  servo?: number;
+  buzzer?: number;
+  lcd?: { rs: number; e: number; d: readonly [number, number, number, number] };
+  leds: Record<string, number>;
+};
+
+/** A board that is switched on says this first. Until then it cannot listen. */
+const READY = "READY";
+const LONGEST_LINE = 80;
 
 /** One Arduino Uno: a simulated ATmega328P that runs compiled firmware, and the parts wired to its pins. */
 export class Board {
@@ -37,6 +45,7 @@ export class Board {
   private angle: number | null = null;
   private soundAt = -CLOCK;
   private received = "";
+  private ready = false;
 
   constructor(program: Uint16Array, private readonly wiring: Wiring, onLine: (line: string) => void) {
     this.cpu = new CPU(program.slice());
@@ -47,42 +56,42 @@ export class Board {
     for (const port of this.ports) port.addListener(() => this.pinsChanged());
     this.usart.onByteTransmit = (byte) => {
       if (byte === 10) {
-        onLine(this.received.trim());
+        const line = this.received.trim();
         this.received = "";
-      } else if (this.received.length < 80) this.received += String.fromCharCode(byte);
+        if (line === READY) this.ready = true;
+        onLine(line);
+      } else if (this.received.length < LONGEST_LINE) this.received += String.fromCharCode(byte);
     };
     this.usart.onRxComplete = () => this.sendNext();
   }
 
   /** Puts one line on the board's serial port. */
   send(line: string): void {
-    const idle = this.outbox.length === 0;
     for (const c of `${line}\n`) this.outbox.push(c.charCodeAt(0));
-    if (idle) this.sendNext();
   }
 
   /** Lets the chip run for some simulated milliseconds. */
   run(ms: number): void {
+    if (!this.usart.rxBusy) this.sendNext();
     const until = this.cpu.cycles + (ms * CLOCK) / 1000;
     while (this.cpu.cycles < until) {
       avrInstruction(this.cpu);
       this.cpu.tick();
     }
-    if (this.outbox.length && !this.usart.rxBusy) this.sendNext();
   }
 
   parts(): Parts {
     return {
       servo: this.angle,
-      pins: [...this.levels],
+      lit: Object.fromEntries(Object.entries(this.wiring.leds).map(([name, pin]) => [name, this.levels[pin]])),
       sound: this.cpu.cycles - this.soundAt < CLOCK / 20,
       lcd: this.lcd.lines(),
     };
   }
 
   private sendNext(): void {
-    // writeByte refuses while the port is off or busy, so the byte stays for the next try.
-    if (this.outbox.length && this.usart.writeByte(this.outbox[0])) this.outbox.shift();
+    // writeByte refuses while the port is busy, so the byte stays for the next try.
+    if (this.ready && this.outbox.length && this.usart.writeByte(this.outbox[0])) this.outbox.shift();
   }
 
   private pinsChanged(): void {
@@ -111,5 +120,3 @@ export class Board {
     }
   }
 }
-
-export const lineMs = (line: string) => ((line.length + 1) * 10 * 1000) / BAUD;

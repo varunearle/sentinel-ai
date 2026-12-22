@@ -1,5 +1,6 @@
 // Typed client for the lab API. The token goes in a header, never in a URL.
 
+import { readBoards, type Boards } from "./boards/queue";
 import { isLabState } from "./check";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
@@ -67,7 +68,7 @@ export type Scan = {
 };
 
 export type AttackStep = "scan" | "password" | "files" | "token";
-export type Scenario = "guest" | "outbound" | "phone";
+export type Scenario = "guest" | "outbound" | "phone" | "door";
 export type Decision = "approve" | "reject" | "undo";
 
 export type Attacker = {
@@ -198,6 +199,8 @@ export type LabState = {
   investigations: Investigation[];
   attacker: Attacker;
   events: GatewayEvent[];
+  /** For the virtual hardware only. Null when the server has none, and then only the boards are missing. */
+  boards: Boards | null;
 };
 
 export class ApiError extends Error {
@@ -243,7 +246,7 @@ function checked(state: unknown): LabState {
   if (!isLabState(state)) {
     throw new ApiError(502, "bad_answer", "The lab server sent an answer this page cannot read.");
   }
-  return state;
+  return { ...state, boards: readBoards(state.boards) };
 }
 
 export const api = {

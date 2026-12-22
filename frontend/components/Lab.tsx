@@ -1,10 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { isRunning } from "@/lib/demo";
 import { tellStory } from "@/lib/story";
 import { useDemo } from "@/lib/useDemo";
 import { useLab } from "@/lib/useLab";
 import { useNow } from "@/lib/useNow";
+import { ALL_BOARDS } from "@/lib/boards/kinds";
+import { useBoards } from "@/lib/boards/useBoards";
+import { doorRequests } from "@/lib/boards/words";
 import { clockTime } from "@/lib/describe";
 import { AttackPanel } from "./AttackPanel";
 import { AuditLog } from "./AuditLog";
@@ -12,8 +16,10 @@ import { Decisions } from "./Decisions";
 import { DevicesTab } from "./DevicesTab";
 import { EventDialog } from "./EventDialog";
 import { GatewayLog } from "./GatewayLog";
+import { HardwareTab } from "./HardwareTab";
 import { HomeMap } from "./HomeMap";
 import { InvestigationTab, ScoreTab } from "./IncidentTabs";
+import { LockCard } from "./LockCard";
 import { ScorePanel } from "./ScorePanel";
 import { Tabs } from "./Tabs";
 import { Timeline } from "./Timeline";
@@ -53,6 +59,11 @@ export function Lab() {
   const { demo, start, resume, stop, resetAll } = useDemo(tools);
   const [openEvent, setOpenEvent] = useState<number | null>(null);
   const now = useNow();
+  const [boardsOn, setBoardsOn] = useState(true);
+  const [hardwareShown, setHardwareShown] = useState(false);
+  // The lock joins the first screen when a demo starts or somebody tries the door.
+  const lockShown = boardsOn && lab !== null && (demo.phase !== "idle" || doorRequests(lab).any);
+  const view = useBoards(lab, !boardsOn ? [] : hardwareShown ? ALL_BOARDS : lockShown ? ["lock"] : []);
   const [since] = useState(() => Date.now());
 
   if (!lab || answeredAt === null) return <Waiting since={since} now={now} problem={problem} onRetry={retry} />;
@@ -64,7 +75,7 @@ export function Lab() {
 
   return (
     <>
-      <div className="dash">
+      <div className={`dash ${lockShown ? "with-lock" : ""}`}>
         <div className={`story ${live ? story.tone : "old"}`}>
           <p className="say" aria-live="polite">
             <span>{story.happened}</span> <span>{story.did}</span>
@@ -92,7 +103,8 @@ export function Lab() {
             </p>
           )}
         </div>
-        <HomeMap lab={lab} arrivals={arrivals} now={now} live={live} />
+        <HomeMap lab={lab} arrivals={arrivals} now={now} live={live} tight={lockShown} />
+        {lockShown && <LockCard lab={lab} view={view} />}
         <AttackPanel
           lab={lab}
           demo={demo}
@@ -140,6 +152,22 @@ export function Lab() {
             label: "Device Problems",
             content: () => (
               <DevicesTab lab={lab} busy={busy} onScan={tools.scan} onConnect={tools.connect} onEvent={setOpenEvent} />
+            ),
+          },
+          {
+            id: "hardware",
+            label: "Hardware",
+            content: () => (
+              <HardwareTab
+                lab={lab}
+                view={view}
+                on={boardsOn}
+                off={busy !== null || isRunning(demo) || problem !== null}
+                onSwitch={setBoardsOn}
+                onShown={setHardwareShown}
+                onDoor={() => tools.scenario("door")}
+                onEvent={setOpenEvent}
+              />
             ),
           },
           {

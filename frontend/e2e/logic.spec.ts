@@ -22,6 +22,7 @@ const lab = (changes: Partial<LabState> = {}): LabState => ({
   investigations: [],
   attacker: { ready: { scan: true, password: false, files: false, token: false }, log: [] },
   events: [],
+  boards: null,
   ...changes,
 });
 

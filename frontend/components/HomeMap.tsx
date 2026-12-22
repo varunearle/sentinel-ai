@@ -4,12 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import type { LabState } from "@/lib/api";
 import { clockTime, labelOf } from "@/lib/describe";
 import { flowsFrom, kindOf, lastIncidentTraffic, LIVE_MS, type Flow, type FlowKind } from "@/lib/flows";
-import { lineFor, NARROW, WIDE, type Layout } from "@/lib/mapLayout";
+import { lineFor, NARROW, TIGHT, WIDE, type Layout } from "@/lib/mapLayout";
 import { inForce, isPending } from "@/lib/story";
 import type { Arrival } from "@/lib/useLab";
 import { iconPath } from "./icons";
 
-type Props = { lab: LabState; arrivals: Arrival[]; now: number; live: boolean };
+type Props = { lab: LabState; arrivals: Arrival[]; now: number; live: boolean; tight: boolean };
 
 const KINDS: { kind: FlowKind; label: string }[] = [
   { kind: "normal", label: "Normal" },
@@ -111,9 +111,9 @@ function withLabels(flows: Flow[]): { flow: Flow; label: string }[] {
   });
 }
 
-export function HomeMap({ lab, arrivals, now, live }: Props) {
+export function HomeMap({ lab, arrivals, now, live, tight }: Props) {
   const narrow = useNarrow();
-  const layout = narrow ? NARROW : WIDE;
+  const layout = narrow ? NARROW : tight ? TIGHT : WIDE;
   const recent = arrivals.filter((a) => now - a.at < LIVE_MS);
   const recentKey = recent.map((a) => a.from).join();
 

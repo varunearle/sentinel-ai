@@ -7,6 +7,7 @@ const TOKEN_KEY = "sentinel-lab";
 const POLL_MS = 2000;
 const RETRY_MS = [4000, 8000, 15_000];
 const EVENTS_KEPT = 1000;
+const BOARD_ITEMS_KEPT = 200;
 
 /** Events that reached this page at one moment. Their age decides what the map shows as live. */
 export type Arrival = { from: number; to: number; at: number };
@@ -62,7 +63,13 @@ export function useLab() {
     const events: GatewayEvent[] = sameLab
       ? [...before.events, ...next.events.filter((e) => e.seq > last)]
       : next.events;
-    current.current = { ...next, events: events.slice(-EVENTS_KEPT) };
+    const earlier = (sameLab && before.boards?.items) || [];
+    const lastItem = earlier.at(-1)?.event ?? 0;
+    const boards = next.boards && {
+      ...next.boards,
+      items: [...earlier, ...next.boards.items.filter((i) => i.event > lastItem)].slice(-BOARD_ITEMS_KEPT),
+    };
+    current.current = { ...next, events: events.slice(-EVENTS_KEPT), boards };
     const at = Date.now();
     const fresh = sameLab ? events.filter((e) => e.seq > last) : [];
     setArrivals((kept) => [

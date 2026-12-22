@@ -245,6 +245,44 @@ button.text { min-height: 26px; padding: 0 8px; }
 .decisions li button { flex: none; }
 .decisions.waiting-owner { border: 3px solid var(--high); background: #fff8ea; padding: 8px 12px; }
 
+/* Virtual hardware. The lock takes its place between the map and the controls. */
+.lock-card { grid-area: lock; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 10px 14px; min-width: 0; overflow: hidden; }
+.virtual { color: var(--medium); font-weight: 700; }
+.lock-card .virtual { margin: 0 0 4px; font-size: 14px; }
+.board-says { font-size: 15px; font-weight: 700; line-height: 1.3; }
+.door-count { margin: 6px 0 0; font-size: 14px; }
+.door-count div { display: flex; justify-content: space-between; gap: 8px; }
+.door-count dt { color: var(--soft); }
+.door-count dd { margin: 0; font-weight: 700; }
+.parts { display: grid; grid-template-columns: 112px 48px 52px; align-items: end; gap: 4px; min-height: 190px; align-content: start; }
+.parts.one-light { display: block; min-height: 74px; }
+.servo { width: 112px; height: 80px; }
+.servo > * { zoom: 0.66; display: block; }
+.lcd { grid-column: 1 / -1; width: 216px; height: 96px; }
+.lcd > * { zoom: 0.68; display: block; }
+.led { margin: 0; text-align: center; font-size: 13px; color: var(--soft); min-width: 40px; }
+.led figcaption { line-height: 1.2; }
+.panel-parts { grid-template-columns: repeat(3, 68px); }
+.boards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 16px; }
+.board { border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px; grid-row: span 3; }
+.board .parts { margin-top: 8px; }
+.board .virtual { display: block; font-size: 13px; }
+.board.small { grid-row: auto; display: grid; grid-template-columns: 56px 1fr; gap: 0 12px; align-items: center; }
+.board.small .parts { grid-row: span 2; margin: 0; }
+.board.small h3 { grid-column: 2; grid-row: 1; align-self: end; }
+.board.small .board-says { grid-column: 2; margin: 0; align-self: start; font-weight: 400; }
+.door { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 12px; }
+.door p { margin: 0; }
+.door button:not(.link) { flex: none; }
+@media (min-width: 1101px) {
+  .dash.with-lock { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) 246px 372px;
+    grid-template-areas: "story story story story" "map map lock attack" "risk decide decide attack"; }
+  /* The demo's longest message takes a third line. Every control still has to fit. */
+  .with-lock .steps { gap: 4px; margin-bottom: 6px; }
+  .with-lock .tests { gap: 4px 6px; margin-top: 4px; }
+  .with-lock .tests button { min-height: 34px; padding: 4px 10px; }
+}
+
 .tabs { margin-top: 10px; scroll-margin-top: 8px; }
 [role="tablist"] { display: flex; gap: 4px; overflow-x: auto; border-bottom: 2px solid var(--ink); }
 [role="tab"] { flex: none; min-height: 42px; border: 1px solid var(--line); border-bottom: 0; border-radius: 4px 4px 0 0; font-size: 16px; padding: 6px 16px; }
@@ -288,6 +326,7 @@ dialog.words dt { color: var(--ink); font-weight: 700; }
 @media (max-width: 1100px) {
   .dash { height: auto; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: none;
     grid-template-areas: "story story" "decide decide" "map map" "attack risk"; align-items: start; }
+  .dash.with-lock { grid-template-areas: "story story" "decide decide" "map map" "attack lock" "attack risk"; }
   .panel { min-height: 0; max-height: none; }
 }
 @media (max-width: 640px) {
@@ -298,6 +337,7 @@ dialog.words dt { color: var(--ink); font-weight: 700; }
   .say { font-size: 20px; }
   .link-state { grid-column: 1; grid-row: auto; justify-content: flex-start; margin-top: 8px; }
   .dash { grid-template-columns: minmax(0, 1fr); grid-template-areas: "story" "decide" "attack" "map" "risk"; }
+  .dash.with-lock { grid-template-areas: "story" "decide" "lock" "attack" "map" "risk"; }
   .decisions li { flex-wrap: wrap; }
   button { min-height: 44px; }
   button.link { min-height: 28px; min-width: 32px; }

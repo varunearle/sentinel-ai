@@ -9,10 +9,9 @@ export type Layout = { width: number; height: number; wall: Box; nodes: Record<s
 const LEFT = ["attacker", "owner_phone", "guest_phone", "internet"];
 const RIGHT = ["camera", "decoy_camera", "lock", "bulb", "speaker", "hub"];
 
-function build(narrow: boolean): Layout {
-  const width = narrow ? 360 : 940;
-  const node = narrow ? { w: 116, h: 60 } : { w: 236, h: 44 };
-  const wall = narrow ? { x: 157, w: 46 } : { x: 405, w: 130 };
+function build(width: number, nodeWidth: number, wallWidth: number, narrow = false): Layout {
+  const node = { w: nodeWidth, h: narrow ? 60 : 44 };
+  const wall = { x: (width - wallWidth) / 2, w: wallWidth };
   const row = narrow ? 70 : 49;
   const top = narrow ? 32 : 28;
   const height = top + row * RIGHT.length - (row - node.h) + 2;
@@ -28,8 +27,10 @@ function build(narrow: boolean): Layout {
   return { width, height, wall: box, nodes, narrow };
 }
 
-export const WIDE = build(false);
-export const NARROW = build(true);
+export const WIDE = build(940, 236, 130);
+/** Beside the virtual lock there is less room, so the lines get shorter and the text stays readable. */
+export const TIGHT = build(740, 212, 76);
+export const NARROW = build(360, 116, 46, true);
 
 // Each kind has its own height at a device and its own lane in the wall, so lines never cover each other.
 const OFFSET: Record<FlowKind, number> = { normal: -14, suspicious: 0, diverted: 8, blocked: 0 };
