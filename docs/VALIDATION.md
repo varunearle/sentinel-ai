@@ -171,13 +171,21 @@ The Results page opened and four of its data files matched the repository. No pa
 backend tests passed on our computer. In the full browser run 93 of 94 passed. The other was a test that clicked in the
 moment in which clicks are now ignored. It was corrected and passed when its file was run again.
 
-## v2.2: attack effects in the 3D home (branch only, not on the public site)
+## v2.2: attack effects in the 3D home
 
 Checked on 22 December 2026 on our computer. 99 of 99 browser tests passed. Every effect is started by a recorded event:
 the scan lights only devices that answered, the fake key appears only where the record has it, and the shield appears
 only for a request the gateway stopped. The effects change nothing in detection, scores or blocking. In a filmed run of
 the guided demo at 1366 by 768 the scene took about 17 ms a frame on our Mac. With reduced motion the results are shown
 without movement. Not tried on a real phone or a slower laptop.
+
+On the public site, checked the same day: the guided demo ran to the end at laptop and phone size, every effect appeared,
+the door stayed shut for the fake key, and there were no page errors. Only the website changed. The server code is the same
+as in v2.1.1, so the server still reports version `4c18cfe9f9be`.
+
+AI reports in four runs on the public server: two came from the AI. In the other two the fixed-rule report was still shown
+when we stopped watching, after about 17 and 63 seconds. When the attack moves on while the AI is writing, a second AI run
+starts with the newer evidence. A report can then take longer than 45 seconds, and one demo can use two AI runs.
 
 ## v2.1.1 on the public site: the AI report fix
 
