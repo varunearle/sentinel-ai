@@ -8,7 +8,7 @@ export type Story = { happened: string; detected: string; did: string; tone: Ton
 
 type Moment = { at: number; source: string; text: string; weight: number };
 
-const SAME_MOMENT_MS = 1500;
+const SAME_MOMENT_MS = 1000;
 const SUBJECT: Record<string, string> = {
   attacker: "The attacker",
   owner_phone: "The owner's phone",
@@ -58,7 +58,8 @@ function stoppedMoments(lab: LabState): Moment[] {
     event.decision === "block"
       ? `${who} tried again, and the gateway stopped the request.`
       : `${who} asked for the real camera, and the fake camera (decoy) answered instead.`;
-  return [{ at: Date.parse(event.ts), source: event.src_ip, text, weight: 1 }];
+  // What an attacker tries after a block matters less than that it was stopped.
+  return [{ at: Date.parse(event.ts), source: event.src_ip, text, weight: event.decision === "block" ? 9.5 : 1 }];
 }
 
 function actionMoments(lab: LabState): Moment[] {
