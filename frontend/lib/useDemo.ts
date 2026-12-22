@@ -13,11 +13,12 @@ type Lab = {
   lab: LabState | null;
   attackNow: (step: AttackStep) => Promise<LabState>;
   resetNow: () => Promise<LabState>;
+  labKey: () => string;
   reset: () => Promise<void>;
 };
 
 /** Runs the guided demo once at a time, and stops it before a reset. */
-export function useDemo({ lab, attackNow, resetNow, reset }: Lab) {
+export function useDemo({ lab, attackNow, resetNow, labKey, reset }: Lab) {
   const [demo, setDemo] = useState<DemoState>(IDLE);
   const running = useRef<{ control: AbortController; ended: Promise<DemoState> } | null>(null);
 
@@ -34,7 +35,7 @@ export function useDemo({ lab, attackNow, resetNow, reset }: Lab) {
       if (running.current || !lab) return;
       const control = new AbortController();
       const ended = runDemo(
-        { attack: attackNow, reset: resetNow, wait, report: setDemo, signal: control.signal },
+        { attack: attackNow, reset: resetNow, labKey, wait, report: setDemo, signal: control.signal },
         lab,
         from,
       );
@@ -42,7 +43,7 @@ export function useDemo({ lab, attackNow, resetNow, reset }: Lab) {
       await ended;
       running.current = null;
     },
-    [lab, attackNow, resetNow],
+    [lab, attackNow, resetNow, labKey],
   );
 
   const stop = useCallback(() => {

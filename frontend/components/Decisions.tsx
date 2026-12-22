@@ -25,14 +25,21 @@ function tested(action: Action): string {
 export function Decisions({ lab, busy, blocked, now, onDecide }: Props) {
   const pending = lab.actions.filter(isPending);
   const active = lab.actions.filter(inForce);
+  // Spoken when it changes. The countdown is left out, or it would be read every second.
+  const spoken = [
+    ...pending.map((a) => `Your decision is needed about ${target(a.source_ip, lab)}.`),
+    ...active.map((a) => `${nameOf(a.source_ip, lab.home)} is ${a.kind === "block" ? "blocked" : "diverted"}.`),
+  ].join(" ");
   const off = busy !== null || blocked;
   return (
     <section
       className={pending.length > 0 ? "panel decisions waiting-owner" : "panel decisions"}
       aria-labelledby="decide-title"
-      aria-live="polite"
     >
       <h2 id="decide-title">{pending.length > 0 ? "Your decision is needed" : "Your controls"}</h2>
+      <p className="hidden" role="status">
+        {spoken}
+      </p>
       {pending.length + active.length === 0 && (
         <p className="muted">
           Nothing is blocked or diverted. Undo, Approve and Reject appear here when SENTINEL acts or needs your answer.

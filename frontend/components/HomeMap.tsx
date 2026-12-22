@@ -144,15 +144,28 @@ export function HomeMap({ lab, arrivals, now, live }: Props) {
         ? `Live: normal traffic only.${earlier.length > 0 ? " Pale lines show the last incident traffic" : ""}`
         : `Idle: no request in the last ${LIVE_MS / 1000} seconds.${earlier.length > 0 ? " Pale lines show the last incident traffic" : ""}`;
   const names = Object.keys(layout.nodes).filter((key) => key !== "gateway");
-  const spoken = [...current, ...earlier]
-    .map((f) => {
+  const sayFlows = (flows: Flow[]) =>
+    flows.map((f) => {
       const say = (key: string) => {
         const device = lab.home.find((d) => d.key === key);
         return device ? labelOf(device) : key === "internet" ? "the internet" : "SENTINEL gateway";
       };
       return `${say(f.from)} to ${say(f.to)}: ${KINDS.find((k) => k.kind === f.kind)?.label.toLowerCase()}`;
-    })
-    .join(". ");
+    });
+  const states = lab.home.flatMap((d) => {
+    const mine = lab.actions.filter((a) => a.source_ip === d.ip);
+    const block = mine.find((a) => inForce(a) && a.kind === "block");
+    if (block) return [`${labelOf(d)} is blocked`];
+    if (mine.some(isPending)) return [`${labelOf(d)} waits for your decision`];
+    if (mine.some(inForce)) return [`${labelOf(d)} is diverted`];
+    return d.connected ? [] : [`${labelOf(d)} is not connected`];
+  });
+  const spoken = [
+    ...(live ? [] : ["Not live"]),
+    ...states,
+    ...(current.length > 0 ? sayFlows(current) : ["No traffic at this moment"]),
+    ...sayFlows(earlier).map((line) => `Earlier: ${line}`),
+  ].join(". ");
 
   return (
     <section className={live ? "map" : "map stale"} aria-labelledby="map-title">
@@ -173,7 +186,7 @@ export function HomeMap({ lab, arrivals, now, live }: Props) {
       <svg
         viewBox={`0 0 ${layout.width} ${layout.height}`}
         role="img"
-        aria-label={`Every request goes through the SENTINEL gateway. ${spoken || "No traffic at this moment."}`}
+        aria-label={`Every request goes through the SENTINEL gateway. ${spoken}.`}
       >
         <defs>
           {KINDS.map(({ kind }) => (

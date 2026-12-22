@@ -80,7 +80,7 @@ export function metricsOf(report: Report | null): Metric[] {
       runs: values.length,
     };
   };
-  const tested = [...attacks, ...guests, ...phones].filter((r) => isNumber(r.tests_sent) && isNumber(r.tests_passed));
+  const tested = [...attacks, ...guests, ...phones].filter((r) => isNumber(r.tests_sent) && r.tests_sent > 0 && isNumber(r.tests_passed));
   const sent = tested.reduce((sum, r) => sum + (r.tests_sent ?? 0), 0);
   const passed = tested.reduce((sum, r) => sum + (r.tests_passed ?? 0), 0);
 
@@ -99,7 +99,7 @@ export function metricsOf(report: Report | null): Metric[] {
     {
       name: "Attacks contained",
       ...share(attacks, (r) => r.contained),
-      meaning: "The block was confirmed by a test request, and every later request from the attacker was stopped.",
+      meaning: "The block was confirmed by a test request, and when the attacker scanned the home again, every request was stopped.",
     },
     {
       name: "Guest false alarms",

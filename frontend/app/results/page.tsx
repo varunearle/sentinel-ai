@@ -28,7 +28,9 @@ export default function Results() {
 
       <section aria-labelledby="numbers">
         <h2 id="numbers">Results</h2>
-        <p className="muted">{report ? `Measured ${inIndia(report.started_at)}.` : NOT_MEASURED}</p>
+        <p className="muted">{report
+            ? `Measured ${inIndia(report.started_at)}. ${report.runs.length} runs started, ${failed} failed.${failed > 0 ? " Failed runs are not in the results below." : ""}`
+            : NOT_MEASURED}</p>
         <div className="table" tabIndex={0} role="region" aria-label="Measured results table">
           <table>
             <thead>

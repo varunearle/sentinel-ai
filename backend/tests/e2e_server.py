@@ -20,8 +20,9 @@ if __name__ == "__main__":
         settings = Settings(
             db_path=f"{folder}/e2e.db",
             allowed_origins=(origin,),
+            max_labs=2000,
             new_labs_per_minute=1000,
-            max_labs_per_client=100,
+            max_labs_per_client=2000,
             anonymous_per_minute_per_client=5000,
             requests_per_minute_per_lab=1000,
             full_reads_per_minute_per_client=5000,

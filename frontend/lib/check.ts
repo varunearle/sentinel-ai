@@ -10,7 +10,6 @@ const isRow = (v: unknown): v is Row => typeof v === "object" && v !== null && !
 const text = (v: unknown) => typeof v === "string";
 const number = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 const flag = (v: unknown) => typeof v === "boolean";
-const list = (v: unknown) => Array.isArray(v);
 const textOrNull = (v: unknown) => v === null || text(v);
 const rowOrNull = (v: unknown) => v === null || isRow(v);
 const has =
@@ -26,8 +25,22 @@ export const isLabState = has({
   reset_at: textOrNull,
   expires_at: text,
   home: listOf(has({ key: text, label: text, ip: text, connected: flag })),
-  devices: listOf(has({ mac: text, ip: text, checks: list, clues: list, services: list, decoy: flag })),
-  last_scan: rowOrNull,
+  devices: listOf(
+    has({
+      mac: text,
+      ip: text,
+      type: text,
+      decoy: flag,
+      registered: flag,
+      answered_last_scan: flag,
+      checks: listOf(has({ id: text, title: text, severity: text, result: text, evidence: text, fix: text, events: listOf(number) })),
+      clues: listOf(has({ kind: text, text, events: listOf(number) })),
+      services: listOf(has({ port: number, tls: flag, events: listOf(number) })),
+    }),
+  ),
+  last_scan: (v) =>
+    v === null ||
+    has({ number, duration_ms: number, addresses_tried: number, devices_answered: number, probes_sent: number })(v),
   incidents: listOf(
     has({
       number,
@@ -49,6 +62,8 @@ export const isLabState = has({
       status: text,
       source_ip: text,
       household: flag,
+      approved: flag,
+      score: number,
       created_at: text,
       enforced_at: textOrNull,
       expires_at: textOrNull,
@@ -67,8 +82,8 @@ export const isLabState = has({
       timeline: claims,
       uncertain: claims,
       affected_devices: claims,
-      steps: list,
-      review: isRow,
+      steps: listOf(has({ phase: text, text, events: listOf(number) })),
+      review: has({ policy: text, accepted: flag, reason: text }),
     }),
   ),
   attacker: has({

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { GatewayEvent, HomeDevice } from "@/lib/api";
+import { ApiError, type GatewayEvent, type HomeDevice } from "@/lib/api";
 import { addressName, gatewayDecision, howItEnded, sentBy, whatHappened } from "@/lib/describe";
 
 type Props = {
@@ -14,7 +14,7 @@ type Props = {
 export function EventDialog({ seq, home, readEvent, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [event, setEvent] = useState<GatewayEvent | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
     if (seq === null) {
@@ -23,11 +23,17 @@ export function EventDialog({ seq, home, readEvent, onClose }: Props) {
     }
     let stale = false;
     setEvent(null);
-    setFailed(false);
+    setFailed(null);
     dialog.current?.showModal();
     readEvent(seq).then(
       (found) => !stale && setEvent(found),
-      () => !stale && setFailed(true),
+      (error: unknown) =>
+        !stale &&
+        setFailed(
+          error instanceof ApiError && error.status === 404
+            ? "This event is no longer stored. A busy lab drops its oldest events."
+            : "The event could not be loaded. Close this and try again.",
+        ),
     );
     return () => {
       stale = true;
@@ -37,7 +43,7 @@ export function EventDialog({ seq, home, readEvent, onClose }: Props) {
   return (
     <dialog ref={dialog} onClose={onClose} aria-labelledby="event-title">
       <h2 id="event-title">Event {seq}</h2>
-      {failed && <p>This event is no longer stored. A busy lab drops its oldest events.</p>}
+      {failed && <p role="alert">{failed}</p>}
       {event && (
         <dl>
           <dt>Time</dt>

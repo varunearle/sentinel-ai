@@ -1,5 +1,6 @@
 import type { Action, Claim, HomeDevice, Investigation as Report } from "@/lib/api";
 import { addressName, clockTime, withNames } from "@/lib/describe";
+import { inForce, isPending } from "@/lib/story";
 import { EventLinks } from "./EventLinks";
 
 type OnEvent = (seq: number) => void;
@@ -35,13 +36,17 @@ function Claims({ claims, home, onEvent }: { claims: Claim[]; home: HomeDevice[]
   );
 }
 
-function whatWasDone(actions: Action[]): string {
-  const action = actions[0];
+/** What counts now: the response in force, else an open question, else the newest one. */
+const mainAction = (actions: Action[]): Action | undefined =>
+  actions.find(inForce) ?? actions.find(isPending) ?? actions[0];
+
+function whatWasDone(action: Action | undefined): string {
   if (!action) return "The policy engine took no action at this score.";
   const what = action.kind === "block" ? "block" : "diversion";
   const by = action.household ? "with the owner's approval" : "by itself";
   if (action.status === "pending_approval") return `The policy engine is waiting for the owner before any ${what}.`;
   if (action.status === "rejected") return `The owner rejected the ${what}, so nothing was done.`;
+  if (!action.enforced_at) return `The request for a ${what} was withdrawn, so nothing was done.`;
   const at = action.enforced_at ? ` at ${clockTime(action.enforced_at)}` : "";
   const ended = action.ended_at ? ` It ended at ${clockTime(action.ended_at)}.` : "";
   return `The policy engine set the ${what} ${by}${at}. It did not wait for this report.${ended}`;
@@ -49,7 +54,8 @@ function whatWasDone(actions: Action[]): string {
 
 export function Investigation(props: Props) {
   const { report, actions, home, busy, aiAvailable, newerEvidence, onInvestigate, onEvent } = props;
-  const check = actions[0]?.checks.at(-1);
+  const main = mainAction(actions);
+  const check = main?.checks.at(-1);
   const steps = (phase: string) => report.steps.filter((s) => s.phase === phase);
   const { review } = report;
 
@@ -108,7 +114,7 @@ export function Investigation(props: Props) {
         </li>
         <li>
           <strong>Act</strong>
-          <p>{whatWasDone(actions)}</p>
+          <p>{whatWasDone(main)}</p>
         </li>
         <li>
           <strong>Verify</strong>

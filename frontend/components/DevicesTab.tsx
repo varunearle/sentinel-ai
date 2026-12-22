@@ -12,7 +12,7 @@ type Props = {
 
 export function DevicesTab({ lab, busy, onScan, onConnect, onEvent }: Props) {
   const scanned = lab.last_scan;
-  const problems = lab.devices.filter((d) => !d.decoy).flatMap((d) => d.checks).filter((c) => c.result === "found").length;
+  const problems = lab.devices.filter((d) => !d.decoy && d.answered_last_scan).flatMap((d) => d.checks).filter((c) => c.result === "found").length;
   return (
     <>
       <div className="bar">

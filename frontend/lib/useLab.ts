@@ -28,7 +28,9 @@ const writeToken = (token: string) => {
   }
 };
 
-class LabReplaced extends Error {}
+class LabReplaced extends Error {
+  override name = "LabReplaced";
+}
 const isEnded = (error: unknown) => error instanceof ApiError && error.code === "session_ended";
 const messageOf = (error: unknown) =>
   error instanceof ApiError || error instanceof LabReplaced ? error.message : "Cannot reach the lab server.";
@@ -46,7 +48,9 @@ export function useLab() {
   const current = useRef<LabState | null>(null);
   // Requests run one at a time, so an old answer can never replace a newer one.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const acting = useRef(false);
+  const acting = useRef<string | null>(null);
+  /** Changes with every new or reset lab. */
+  const labs = useRef(0);
   const pollNow = useRef<() => void>(() => undefined);
 
   const show = useCallback((next: LabState): LabState => {
@@ -74,6 +78,7 @@ export function useLab() {
     token.current = created.token;
     writeToken(created.token);
     current.current = null;
+    labs.current += 1;
     return show(created.state);
   }, [show]);
 
@@ -148,17 +153,20 @@ export function useLab() {
   const act = useCallback(
     async (name: string, call: Call) => {
       // A second click can come before React disables the button.
-      if (acting.current) return;
-      acting.current = true;
+      // Reset always gets through. It waits for the request that is running.
+      if (acting.current && (name !== "reset" || acting.current === "reset")) return;
+      acting.current = name;
       setBusy(name);
       setNotice(null);
       try {
         await run(call);
       } catch (error) {
-        setNotice(messageOf(error));
+        if (acting.current === name) setNotice(messageOf(error));
       } finally {
-        acting.current = false;
-        setBusy(null);
+        if (acting.current === name) {
+          acting.current = null;
+          setBusy(null);
+        }
       }
     },
     [run],
@@ -166,6 +174,7 @@ export function useLab() {
 
   const attackNow = useCallback((step: AttackStep) => run((t, after) => api.attack(t, after, step)), [run]);
   const resetNow = useCallback(() => run(api.reset), [run]);
+  const labKey = useCallback(() => `${labs.current}:${current.current?.generation}`, []);
 
   const readEvent = useCallback(async (seq: number): Promise<GatewayEvent> => {
     const known = current.current?.events.find((e) => e.seq === seq);
@@ -198,6 +207,7 @@ export function useLab() {
     // For the guided demo, which needs each result and handles failures itself.
     attackNow,
     resetNow,
+    labKey,
     connect: (key: string, on: boolean) => act(key, (t, after) => api.connect(t, after, key, on)),
   };
 }

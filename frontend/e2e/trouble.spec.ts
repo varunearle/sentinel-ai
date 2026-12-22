@@ -181,3 +181,25 @@ test("only a report the AI wrote is called AI-generated", async ({ page }) => {
   await expect(heading("Rule-based investigation")).toHaveCount(0);
   await expect(page.getByRole("tabpanel")).toContainText("Written by test-model");
 });
+
+test("reset still works while another request is running", async ({ page }) => {
+  await open(page);
+  await attack(page);
+  await page.route("**/api/scenario/guest**", async (route) => {
+    await new Promise((r) => setTimeout(r, 2000));
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Guest visit" }).click();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(story(page)).toContainText("The home is quiet.");
+  expect((await serverState(page)).incidents).toEqual([]);
+  await expect(page.getByRole("button", { name: "Guest visit" })).toBeEnabled();
+});
+
+test("after an undo the report describes the response still in force", async ({ page }) => {
+  await open(page);
+  await attack(page);
+  await decisions(page).getByRole("button", { name: "Undo block" }).click();
+  await expect(decisions(page).getByRole("button", { name: "Undo diversion" })).toBeVisible();
+  await expect(page.getByRole("tabpanel")).toContainText("The policy engine set the diversion by itself");
+});

@@ -37,6 +37,7 @@ test("the demo never reports a step the server did not confirm", async () => {
     {
       attack: async () => lab(), // answers, but shows no result
       reset: async () => lab(),
+      labKey: () => "1:1",
       wait: async () => undefined,
       report: (s) => states.push(s),
       signal: control.signal,
@@ -49,17 +50,22 @@ test("the demo never reports a step the server did not confirm", async () => {
 });
 
 test("the demo stops when the lab was reset by somebody else", async () => {
+  let key = "1:1";
   const end = await runDemo(
     {
-      attack: async () => lab({ generation: 2 }),
+      attack: async () => {
+        key = "1:2";
+        return lab({ generation: 2 });
+      },
       reset: async () => lab(),
+      labKey: () => key,
       wait: async () => undefined,
       report: () => undefined,
       signal: new AbortController().signal,
     },
     lab(),
   );
-  expect([end.phase, end.message]).toEqual(["stopped", "The lab was reset, so the demo stopped."]);
+  expect(end).toEqual({ phase: "stopped", step: 0, message: "The lab was reset, so the demo stopped." });
 });
 
 const report = (runs: unknown[]): Report =>

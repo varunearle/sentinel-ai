@@ -57,7 +57,9 @@ function stoppedMoments(lab: LabState): Moment[] {
   const text =
     event.decision === "block"
       ? `${who} tried again, and the gateway stopped the request.`
-      : `${who} asked for the real camera, and the fake camera (decoy) answered instead.`;
+      : event.outcome === "answered"
+        ? `${who} asked for the real camera, and the fake camera (decoy) answered instead.`
+        : `${who} asked for the real camera, was sent to the fake camera (decoy), and got no answer.`;
   // What an attacker tries after a block matters less than that it was stopped.
   return [{ at: Date.parse(event.ts), source: event.src_ip, text, weight: event.decision === "block" ? 9.5 : 1 }];
 }

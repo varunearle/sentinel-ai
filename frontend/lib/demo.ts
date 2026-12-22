@@ -25,6 +25,8 @@ export const isRunning = (d: DemoState) => ["clearing", "running", "pausing"].in
 export type DemoTools = {
   attack: (step: AttackStep) => Promise<LabState>;
   reset: () => Promise<LabState>;
+  /** Names the lab and its reset count, so a step never runs in another lab. */
+  labKey: () => string;
   /** Resolves early when the signal is aborted. */
   wait: (ms: number, signal: AbortSignal) => Promise<void>;
   report: (state: DemoState) => void;
@@ -59,20 +61,27 @@ export async function runDemo(tools: DemoTools, lab: LabState, from = 0): Promis
     report(state);
     return state;
   };
+  // Another lab has nothing from the earlier steps, so there is nothing to continue.
+  const otherLab = () => {
+    step = 0;
+    return end("stopped", "The lab was reset, so the demo stopped.");
+  };
   const stopped = () => end("stopped", `Stopped before step ${step + 1} of ${STEPS.length}.`);
 
   try {
-    let generation = lab.generation;
+    let key = tools.labKey();
     if (from === 0 && !isClean(lab)) {
       report({ phase: "clearing", step, message: "Resetting the lab, so the demo starts with a clean home." });
-      generation = (await tools.reset()).generation;
+      await tools.reset();
+      key = tools.labKey();
     }
     for (; step < STEPS.length; step += 1) {
       if (signal.aborted) return stopped();
+      if (tools.labKey() !== key) return otherLab();
       const { id, label } = STEPS[step];
       report({ phase: "running", step, message: `Step ${step + 1} of ${STEPS.length}: ${label}` });
       const after = await tools.attack(id);
-      if (after.generation !== generation) return end("stopped", "The lab was reset, so the demo stopped.");
+      if (tools.labKey() !== key) return otherLab();
       if (!confirmed(id, after)) return end("failed", `Step ${step + 1} did not work. ${NOT_CONFIRMED[id]}`);
       if (step < STEPS.length - 1) {
         if (signal.aborted) {
@@ -85,6 +94,7 @@ export async function runDemo(tools: DemoTools, lab: LabState, from = 0): Promis
     }
     return end("done", "All four steps ran. SENTINEL blocked the attacker and tested the block.");
   } catch (error) {
+    if (error instanceof Error && error.name === "LabReplaced") return otherLab();
     const why = error instanceof Error ? error.message : "The server did not answer.";
     return end("failed", `Step ${step + 1} could not be completed. ${why}`);
   }
