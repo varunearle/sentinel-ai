@@ -149,6 +149,16 @@ and Chrome were already installed.
 - The page knows the lock's pairing key, so the lock board's own key check shows how a lock behaves. It is not a security
   boundary. The gateway and the simulated lock on the server decide.
 
+## 3D home (branch v2, not released)
+
+- Backend tests: 396 of 396 ([output](3d-home/backend-tests.txt)). Browser tests on our computer: 87 of 87, 13 of them
+  new ([output](3d-home/browser-tests-local.txt)).
+- The house was drawn from Anudeep's original files and from the files here, side by side, in 12 views. At most 63 of
+  540,000 pixels differed ([output](3d-home/same-house.txt)). Path lines and labels were not part of this comparison.
+- First page: 228.8 KB before, 232.0 KB after. The press on "3D home" loads 150.9 KB more. Sizes are as sent over the network.
+- One Mac with an M4 chip, Chrome without a window: first 3D picture after about 0.5 seconds, 59 to 60 frames per second
+  while turning. Slower computers and real phones were not measured.
+
 ## Not tested
 
 - Real devices, a real router, and real home traffic

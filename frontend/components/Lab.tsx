@@ -103,7 +103,7 @@ export function Lab() {
             </p>
           )}
         </div>
-        <HomeMap lab={lab} arrivals={arrivals} now={now} live={live} tight={lockShown} />
+        <HomeMap lab={lab} arrivals={arrivals} now={now} live={live} tight={lockShown} demo={demo} />
         {lockShown && <LockCard lab={lab} view={view} />}
         <AttackPanel
           lab={lab}

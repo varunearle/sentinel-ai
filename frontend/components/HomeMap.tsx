@@ -1,15 +1,29 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { LabState } from "@/lib/api";
 import { clockTime, labelOf } from "@/lib/describe";
 import { flowsFrom, kindOf, lastIncidentTraffic, LIVE_MS, type Flow, type FlowKind } from "@/lib/flows";
 import { lineFor, NARROW, TIGHT, WIDE, type Layout } from "@/lib/mapLayout";
+import type { DemoState } from "@/lib/demo";
+import { stateOf } from "@/lib/nodeState";
 import { inForce, isPending } from "@/lib/story";
 import type { Arrival } from "@/lib/useLab";
 import { iconPath } from "./icons";
 
-type Props = { lab: LabState; arrivals: Arrival[]; now: number; live: boolean; tight: boolean };
+type Props = { lab: LabState; arrivals: Arrival[]; now: number; live: boolean; tight: boolean; demo: DemoState };
+
+/** Three.js is large, so nothing of it loads before the visitor asks for 3D. */
+const Home3D = dynamic(() => import("./Home3D").catch(() => ({ default: NotLoaded })), {
+  ssr: false,
+  loading: () => <p className="home3d-wait">Building the house</p>,
+});
+
+function NotLoaded({ onFail }: { onFail: () => void }) {
+  useEffect(onFail, [onFail]);
+  return null;
+}
 
 const KINDS: { kind: FlowKind; label: string }[] = [
   { kind: "normal", label: "Normal" },
@@ -28,21 +42,6 @@ function useNarrow(): boolean {
     return () => query.removeEventListener("change", update);
   }, []);
   return narrow;
-}
-
-type NodeState = { note: string; mark: "" | "blocked" | "diverted" | "waiting" | "off" };
-
-function stateOf(key: string, lab: LabState): NodeState {
-  const device = lab.home.find((d) => d.key === key);
-  if (!device) return { note: "Outside the home", mark: "" };
-  const own = lab.actions.filter((a) => a.source_ip === device.ip);
-  if (own.some(isPending)) return { note: "Waiting for you", mark: "waiting" };
-  const active = own.find(inForce);
-  if (active?.status === "unconfirmed") return { note: "Not confirmed", mark: "waiting" };
-  if (active?.kind === "block") return { note: "Blocked", mark: "blocked" };
-  if (!device.connected) return { note: "Not connected", mark: "off" };
-  if (active) return { note: "Diverted", mark: "diverted" };
-  return { note: "", mark: "" };
 }
 
 function Device({ id, lab, layout }: { id: string; lab: LabState; layout: Layout }) {
@@ -111,7 +110,17 @@ function withLabels(flows: Flow[]): { flow: Flow; label: string }[] {
   });
 }
 
-export function HomeMap({ lab, arrivals, now, live, tight }: Props) {
+export function HomeMap({ lab, arrivals, now, live, tight, demo }: Props) {
+  const [in3d, setIn3d] = useState(false);
+  const [failed3d, setFailed3d] = useState(false);
+  const fail3d = useCallback(() => {
+    setIn3d(false);
+    setFailed3d(true);
+  }, []);
+  const show3d = () => {
+    setFailed3d(false);
+    setIn3d(true);
+  };
   const narrow = useNarrow();
   const layout = narrow ? NARROW : tight ? TIGHT : WIDE;
   const recent = arrivals.filter((a) => now - a.at < LIVE_MS);
@@ -168,9 +177,17 @@ export function HomeMap({ lab, arrivals, now, live, tight }: Props) {
   ].join(". ");
 
   return (
-    <section className={live ? "map" : "map stale"} aria-labelledby="map-title">
+    <section className={`map ${live ? "" : "stale"} ${in3d ? "in-3d" : ""}`} aria-labelledby="map-title">
       <div className="bar">
         <h2 id="map-title">Smart home security map</h2>
+        <div className="map-view" role="group" aria-label="Map view">
+          <button type="button" aria-pressed={!in3d} onClick={() => setIn3d(false)}>
+            2D map
+          </button>
+          <button type="button" aria-pressed={in3d} onClick={show3d}>
+            3D home
+          </button>
+        </div>
         <ul className="legend" aria-label="Line types">
           {KINDS.map(({ kind, label }) => (
             <li key={kind} className={`wire ${kind}`}>
@@ -183,50 +200,60 @@ export function HomeMap({ lab, arrivals, now, live, tight }: Props) {
           ))}
         </ul>
       </div>
-      <svg
-        viewBox={`0 0 ${layout.width} ${layout.height}`}
-        role="img"
-        aria-label={`Every request goes through the SENTINEL gateway. ${spoken}.`}
-      >
-        <defs>
-          {KINDS.map(({ kind }) => (
-            <marker
-              key={kind}
-              id={`arrow-${kind}`}
-              className={`arrow ${kind}`}
-              viewBox="0 0 8 8"
-              refX="5"
-              refY="4"
-              markerWidth="9"
-              markerHeight="9"
-              markerUnits="userSpaceOnUse"
-              orient="auto"
-            >
-              <path d="M0 0 L8 4 L0 8 z" />
-            </marker>
-          ))}
-        </defs>
-        <g className="wall">
-          <rect x={layout.wall.x} y={layout.wall.y} width={layout.wall.w} height={layout.wall.h} rx={4} />
-          <rect className="cap" x={layout.wall.x} y={layout.wall.y} width={layout.wall.w} height={narrow ? 26 : 25} rx={4} />
-          <text x={layout.wall.x + layout.wall.w / 2} y={narrow ? 18 : 20}>
-            {narrow ? "Gate" : "Gateway"}
-          </text>
-        </g>
-        {withLabels(earlier).map(({ flow, label }) => (
-          <Wire key={`old-${flow.id}`} flow={flow} label={label} layout={layout} faded />
-        ))}
-        {withLabels(current).map(({ flow, label }) => (
-          <Wire key={flow.id} flow={flow} label={label} layout={layout} faded={!live} />
-        ))}
-        {names.map((id) => (
-          <Device key={id} id={id} lab={lab} layout={layout} />
-        ))}
-      </svg>
-      <p className="caption">
-        {caption}
-        {live && unusual.length === 0 && earlier.length > 0 && earlierAt && `, from ${clockTime(earlierAt)}.`}
-      </p>
+      {in3d ? (
+        <>
+          <Home3D lab={lab} arrivals={arrivals} now={now} live={live} demo={demo} onFail={fail3d} />
+          <p className="hidden">{spoken}.</p>
+        </>
+      ) : (
+        <>
+          <svg
+            viewBox={`0 0 ${layout.width} ${layout.height}`}
+            role="img"
+            aria-label={`Every request goes through the SENTINEL gateway. ${spoken}.`}
+          >
+            <defs>
+              {KINDS.map(({ kind }) => (
+                <marker
+                  key={kind}
+                  id={`arrow-${kind}`}
+                  className={`arrow ${kind}`}
+                  viewBox="0 0 8 8"
+                  refX="5"
+                  refY="4"
+                  markerWidth="9"
+                  markerHeight="9"
+                  markerUnits="userSpaceOnUse"
+                  orient="auto"
+                >
+                  <path d="M0 0 L8 4 L0 8 z" />
+                </marker>
+              ))}
+            </defs>
+            <g className="wall">
+              <rect x={layout.wall.x} y={layout.wall.y} width={layout.wall.w} height={layout.wall.h} rx={4} />
+              <rect className="cap" x={layout.wall.x} y={layout.wall.y} width={layout.wall.w} height={narrow ? 26 : 25} rx={4} />
+              <text x={layout.wall.x + layout.wall.w / 2} y={narrow ? 18 : 20}>
+                {narrow ? "Gate" : "Gateway"}
+              </text>
+            </g>
+            {withLabels(earlier).map(({ flow, label }) => (
+              <Wire key={`old-${flow.id}`} flow={flow} label={label} layout={layout} faded />
+            ))}
+            {withLabels(current).map(({ flow, label }) => (
+              <Wire key={flow.id} flow={flow} label={label} layout={layout} faded={!live} />
+            ))}
+            {names.map((id) => (
+              <Device key={id} id={id} lab={lab} layout={layout} />
+            ))}
+          </svg>
+          <p className="caption">
+            {caption}
+            {live && unusual.length === 0 && earlier.length > 0 && earlierAt && `, from ${clockTime(earlierAt)}.`}
+          </p>
+          {failed3d && <p className="caption">3D could not start on this device, so this is the 2D map.</p>}
+        </>
+      )}
     </section>
   );
 }

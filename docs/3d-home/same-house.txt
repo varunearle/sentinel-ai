@@ -1,0 +1,12 @@
+home house    | different pixels 10 of 540000 | largest difference 13 | colours 133
+living house    | different pixels 17 of 540000 | largest difference 28 | colours 402
+kitchen house    | different pixels 0 of 540000 | largest difference 0 | colours 421
+bedroom house    | different pixels 0 of 540000 | largest difference 0 | colours 394
+entry house    | different pixels 7 of 540000 | largest difference 14 | colours 361
+yard house    | different pixels 2 of 540000 | largest difference 12 | colours 283
+home house night   | different pixels 8 of 540000 | largest difference 11 | colours 130
+home house  roof  | different pixels 10 of 540000 | largest difference 13 | colours 97
+lock house    | different pixels 63 of 540000 | largest difference 21 | colours 75
+panel house    | different pixels 0 of 540000 | largest difference 0 | colours 175
+home compare    | different pixels 0 of 540000 | largest difference 0 | colours 361
+home compare   lamp off | different pixels 0 of 540000 | largest difference 0 | colours 264

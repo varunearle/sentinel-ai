@@ -1,0 +1,240 @@
+// The 3D home: what it is given, and how it behaves on the page.
+import { expect, test, type Page } from "@playwright/test";
+import type { GatewayEvent, LabState } from "../lib/api";
+import { DOOR_OPEN_MS, demoPlace, doorOpening, itemsOf, newestRoute, sceneState } from "../lib/home3d/input";
+import { attack, message, noSidewaysScroll, open, serverState, step, wires } from "./helpers";
+
+const TS = "2026-12-22T10:00:00+00:00";
+const IPS: Record<string, string> = { hub: "10.20.0.2", camera: "10.20.0.3", decoy_camera: "10.20.0.4", lock: "10.20.0.5", bulb: "10.20.0.6", owner_phone: "10.20.0.7", attacker: "10.20.0.9" };
+const lab = (changes: Partial<LabState> = {}) =>
+  ({
+    home: Object.entries(IPS).map(([key, ip]) => ({ key, label: key, ip, connected: key !== "attacker" })),
+    incidents: [], actions: [], events: [],
+    boards: { pair: "0123456789ab", reached: { lock: 0, bulb: 0, camera: 0, decoy_camera: 0 }, items: [] },
+    ...changes,
+  }) as unknown as LabState;
+const event = (seq: number, from: string, to: string, changes: Partial<GatewayEvent> = {}) =>
+  ({ seq, ts: TS, origin: "home", src_ip: IPS[from], dst_ip: IPS[to] ?? to, decision: "allow", diverted_to: null, outcome: "answered", auth: "none", path: "/", token_sha256: null, ...changes }) as GatewayEvent;
+const now = 1_000_000;
+const arrived = [{ from: 1, to: 99, at: now - 500 }];
+const route = (events: GatewayEvent[], at = arrived) => newestRoute(lab({ events }), at, now);
+
+test.describe("what the 3D home is given", () => {
+  test("a blocked path ends at the gateway, and a diverted one at the decoy", () => {
+    expect(route([event(1, "attacker", "lock", { decision: "block", outcome: "blocked" })])).toMatchObject({ kind: "blocked", stops: ["attacker", "gateway"] });
+    expect(route([event(2, "attacker", "camera", { decision: "divert", diverted_to: IPS.decoy_camera })])).toMatchObject({
+      kind: "diverted", to: "decoy_camera", stops: ["attacker", "gateway", "decoy_camera"],
+    });
+    expect(route([event(3, "owner_phone", "lock")])).toMatchObject({ kind: "normal", stops: ["owner_phone", "gateway", "lock"] });
+    expect(route([event(4, "bulb", "203.0.113.7")])).toMatchObject({ to: "internet", stops: ["bulb", "gateway"] });
+  });
+
+  test("only a recorded request that just arrived is drawn, and an attack goes before normal traffic", () => {
+    const blocked = event(1, "attacker", "lock", { decision: "block", outcome: "blocked" });
+    expect(route([])).toBeNull();
+    expect(route([blocked], [])).toBeNull();
+    expect(route([blocked], [{ from: 1, to: 1, at: now - 60_000 }])).toBeNull();
+    expect(route([event(1, "attacker", "lock", { origin: "verifier" })])).toBeNull();
+    expect(route([blocked, event(2, "hub", "bulb")])).toMatchObject({ event: 1, kind: "blocked" });
+    const owner = (seq: number) => event(seq, "owner_phone", "lock", { path: "/unlock", auth: "accepted" });
+    expect(route([blocked, owner(2)])).toMatchObject({ event: 2, kind: "normal", stops: ["owner_phone", "gateway", "lock"] });
+    expect(route([owner(1), { ...blocked, seq: 2 }])).toMatchObject({ event: 2, kind: "blocked" });
+    expect(route([event(1, "hub", "bulb"), event(2, "owner_phone", "lock")])).toMatchObject({ event: 2 });
+  });
+
+  test("the door opens only for the owner's accepted login", () => {
+    const login = { path: "/unlock", auth: "accepted" } as const;
+    const opening = (e: GatewayEvent) => doorOpening(lab({ events: [e] }), arrived);
+    expect(opening(event(5, "owner_phone", "lock", login))).toEqual({ event: 5, until: now - 500 + DOOR_OPEN_MS });
+    expect(opening(event(5, "attacker", "lock", { path: "/unlock", auth: "rejected", token_sha256: "x" }))).toBeNull();
+    for (const change of [{ auth: "rejected" }, { decision: "block", outcome: "blocked" }, { origin: "verifier" }, { path: "/status" }] as Partial<GatewayEvent>[]) {
+      expect(opening(event(5, "owner_phone", "lock", { ...login, ...change })), JSON.stringify(change)).toBeNull();
+    }
+    expect(opening(event(5, "attacker", "lock", login))).toBeNull();
+    // A page that is opened later does not open the door for an old request.
+    expect(doorOpening(lab({ events: [event(5, "owner_phone", "lock", login)] }), [])).toBeNull();
+  });
+
+  test("devices, bulb and panel follow the lab, and an unknown bulb stays unknown", () => {
+    const reached = (bulb: number) => ({ ...lab().boards!, reached: { ...lab().boards!.reached, bulb } });
+    expect(sceneState(lab())).toMatchObject({ lamp: true, mode: "WATCH", lights: [true, false, false, false], online: { camera: true, attacker: false } });
+    expect(sceneState(lab({ boards: reached(1) })).lamp).toBe(false);
+    expect(sceneState(lab({ boards: null })).lamp).toBeNull();
+    const block = { kind: "block", status: "active", source_ip: IPS.attacker } as LabState["actions"][number];
+    expect(sceneState(lab({ actions: [block] }))).toMatchObject({ mode: "BLOCK", lights: [false, false, true, false], panel: ["BLOCK", "1 device"] });
+    const words = (l: LabState, open = false) => Object.fromEntries(itemsOf(l, open).map((i) => [i.key, i.state]));
+    expect(words(lab({ boards: null, actions: [block] }))).toMatchObject({ bulb: "On or off is not known", attacker: "Blocked", lock: "Locked", camera: "Connected" });
+    expect(words(lab(), true).lock).toBe("Open for the owner");
+  });
+
+  test("the camera follows the demo", () => {
+    const at = (phase: string, n: number) => demoPlace({ phase, step: n, message: "" } as Parameters<typeof demoPlace>[0]);
+    expect([0, 1, 2, 3, 4].map((n) => at("running", n))).toEqual(["home", "camera", "decoy_camera", "lock", "gateway"]);
+    expect(at("pausing", 2)).toBe("camera"); // the step that just ran
+    expect([at("done", 4), at("idle", 0), at("failed", 2)]).toEqual(["gateway", null, null]);
+  });
+});
+
+type Stats = { frames: number; drawn: string[]; angle: number; mode: string; looping: boolean; end: number[] | null; at: number[]; geometries: number; triangles: number };
+const canvas = (page: Page) => page.locator(".home3d-canvas canvas");
+const stats = (page: Page) => canvas(page).evaluate((el) => (el as unknown as { stats: () => Stats }).stats());
+const endsAt = (page: Page, key: string) =>
+  canvas(page).evaluate((el, k) => {
+    const s = (el as unknown as { stats: () => { end: number[]; where: (key: string) => number[] } }).stats();
+    return Math.hypot(...s.end.map((v, i) => v - s.where(k)[i])) < 0.01;
+  }, key);
+async function open3d(page: Page) {
+  await page.getByRole("button", { name: "3D home" }).click();
+  await expect.poll(() => stats(page).then((s) => s.frames), { timeout: 20_000 }).toBeGreaterThan(0);
+}
+const threeFiles = (page: Page) => {
+  const big: string[] = [];
+  page.on("response", async (r) => {
+    if (r.url().endsWith(".js") && (await r.text().catch(() => "")).includes("WebGLRenderer")) big.push(r.url());
+  });
+  return big;
+};
+
+test.describe("the 3D home on the page", () => {
+  // Drawing 3D without a graphics card is slow, so these do not run beside each other.
+  test.describe.configure({ mode: "serial", timeout: 90_000 });
+
+  test("the 2D map comes first, and 3D is not downloaded before the press", async ({ page }) => {
+    const loaded = threeFiles(page);
+    await open(page);
+    await expect(page.locator(".map > svg")).toBeVisible();
+    await page.waitForTimeout(2500);
+    expect(loaded).toEqual([]);
+    await open3d(page);
+    expect(loaded.length).toBeGreaterThan(0);
+    await expect(page.locator(".map > svg")).toHaveCount(0);
+    await page.getByRole("button", { name: "2D map" }).click();
+    await expect(page.locator(".map > svg")).toBeVisible();
+    await expect(canvas(page)).toHaveCount(0);
+  });
+
+  test("paths, fake key and block in the house, and Compare during the diversion", async ({ page }) => {
+    await open(page);
+    await open3d(page);
+    await attack(page, 3);
+    await expect.poll(() => stats(page).then((s) => s.drawn)).toEqual(["attacker", "gateway", "decoy_camera"]);
+    expect(await endsAt(page, "decoy_camera")).toBe(true);
+    await page.getByRole("button", { name: "Compare both cameras" }).click();
+    expect((await stats(page)).mode).toBe("compare");
+    await expect(page.locator(".feed-names")).toContainText("Home camera, simulated view");
+    await expect(page.locator(".feed-names")).toContainText("Decoy camera, simulated view");
+    await page.getByRole("button", { name: "House", exact: true }).click();
+    await step(page, 4).click();
+    await expect(step(page, 4)).toContainText("Done:");
+    const list = page.getByRole("list", { name: "Devices in the 3D home" });
+    await expect(list.getByRole("button", { name: /Attacker's laptop/ })).toContainText("Blocked");
+    await page.waitForTimeout(1000);
+    expect((await stats(page)).angle).toBe(0); // the fake key moved nothing
+    await step(page, 4).click();
+    await expect.poll(() => stats(page).then((s) => s.drawn), { timeout: 15_000 }).toEqual(["attacker", "gateway"]);
+    expect(await endsAt(page, "gateway")).toBe(true);
+    expect((await stats(page)).angle).toBe(0);
+    await expect(page.locator(".home3d .caption")).toContainText("stopped at the gateway");
+  });
+
+  test("the door opens for the owner and shuts again, and the guest switches the bulb", async ({ page }) => {
+    await open(page);
+    await open3d(page);
+    const lock = page.locator(".home3d-list").getByRole("button", { name: /Smart lock/ });
+    const bulb = page.locator(".home3d-list").getByRole("button", { name: /Smart bulb/ });
+    await expect(lock).toContainText("Locked");
+    await page.getByRole("button", { name: "Owner opens the door" }).first().click();
+    await expect.poll(() => stats(page).then((s) => s.angle)).toBeGreaterThan(1.3);
+    await expect(lock).toContainText("Open for the owner");
+    await expect.poll(() => stats(page).then((s) => s.angle), { timeout: 15_000 }).toBe(0);
+    await expect(lock).toContainText("Locked");
+    await expect(bulb).toContainText("On");
+    await page.getByRole("button", { name: "Guest visit" }).click();
+    await expect(bulb).toContainText("Off");
+    // It only shows: watching in 3D gave nobody a score or a block.
+    expect((await serverState(page)).actions).toEqual([]);
+  });
+
+  test("devices can be picked with the keyboard", async ({ page }) => {
+    await open(page);
+    await open3d(page);
+    const before = (await stats(page)).at;
+    const speaker = page.locator(".home3d-list").getByRole("button", { name: /Smart speaker/ });
+    await speaker.focus();
+    await page.keyboard.press("Enter");
+    await expect(speaker).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".home3d .caption")).toContainText("Smart speaker: Connected.");
+    await expect.poll(() => stats(page).then((s) => s.at)).not.toEqual(before);
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".home3d-list button:focus")).toHaveCount(1);
+  });
+
+  test("without WebGL the 2D map stays, with one line", async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+        return kind.startsWith("webgl") ? null : (original as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+      } as never;
+    });
+    await open(page);
+    await page.getByRole("button", { name: "3D home" }).click();
+    await expect(page.locator(".map")).toContainText("3D could not start on this device, so this is the 2D map.");
+    await attack(page);
+    await expect(wires(page, "blocked").or(wires(page, "suspicious")).first()).toBeVisible();
+  });
+
+  test("when the 3D files cannot be loaded, the 2D map stays", async ({ page }) => {
+    await open(page);
+    await page.route("**/*.js", (r) => r.abort());
+    await page.getByRole("button", { name: "3D home" }).click();
+    await expect(page.locator(".map")).toContainText("3D could not start on this device");
+    await expect(page.locator(".map > svg")).toBeVisible();
+  });
+
+  test("opening and closing five times gives the same house and leaves nothing running", async ({ page }) => {
+    const problems: string[] = [];
+    page.on("console", (m) => ["error", "warning"].includes(m.type()) && problems.push(m.text()));
+    page.on("pageerror", (e) => problems.push(String(e)));
+    await open(page);
+    const houses: number[][] = [];
+    const old = [];
+    for (let i = 0; i < 5; i += 1) {
+      await open3d(page);
+      const { geometries, triangles } = await stats(page);
+      houses.push([geometries, triangles]);
+      old.push(await canvas(page).elementHandle());
+      await page.getByRole("button", { name: "2D map" }).click();
+      await expect(canvas(page)).toHaveCount(0);
+    }
+    await page.waitForTimeout(500);
+    for (const was of old) {
+      expect(
+        await was!.evaluate((el) => {
+          const c = el as HTMLCanvasElement & { stats: () => Stats };
+          return [c.getContext("webgl2")!.isContextLost(), c.stats().looping];
+        }),
+      ).toEqual([true, false]);
+    }
+    expect(new Set(houses.map(String)).size).toBe(1);
+    expect(problems).toEqual([]);
+  });
+
+  test("the guided demo works in 3D, at laptop and phone size", async ({ page }) => {
+    for (const size of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      await open(page);
+      await open3d(page);
+      const seen = new Set<string>();
+      await page.getByRole("button", { name: "Run guided demo" }).click();
+      await expect
+        .poll(async () => {
+          seen.add((await stats(page)).at.map((v) => v.toFixed(1)).join());
+          return message(page).innerText();
+        }, { timeout: 60_000 })
+        .toContain("All four steps ran");
+      expect(seen.size).toBeGreaterThan(4);
+      expect((await stats(page)).angle).toBe(0);
+      expect(await noSidewaysScroll(page)).toBe(true);
+    }
+  });
+});
