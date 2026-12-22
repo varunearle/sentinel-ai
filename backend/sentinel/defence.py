@@ -318,6 +318,11 @@ class Defence:
         if action.status not in ENFORCED:
             raise Conflict("This action is not in force, so there is nothing to undo.")
         self._end(action, UNDONE, "owner", "Undone by the owner.")
+        # A request beside it rests on the same evidence, which is now dealt with.
+        if waiting := self._pending.pop(action.source_ip, None):
+            request = self._actions[waiting]
+            request.ended_at = now_iso()
+            self._move(request, REPLACED, "policy", "Its evidence was dealt with by the undo.")
 
     # Checking a recommendation. This never starts or stops anything.
 

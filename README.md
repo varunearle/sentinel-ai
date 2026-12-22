@@ -56,8 +56,9 @@ something outside the fixed list. The policy engine then judges the recommendati
 | `LLM_PROVIDER` | `anthropic` | `none` turns the AI off |
 | `LLM_MODEL` | `claude-opus-5-6` | needs 30-day data retention at Anthropic |
 | `LLM_RUNS_PER_DAY` | 100 | for the whole server |
+| `LLM_RUNS_PER_DAY_PER_CLIENT` | 25 | for one network address; raise it if a whole venue shares one |
 
-Each lab gets 6 AI runs an hour and each network address 30. The same evidence is not sent twice. These counters are in
+Each lab gets 6 AI runs an hour and each network address 30, with a daily limit too. The same evidence is not sent twice. These counters are in
 memory, so a restart clears them. Set a spend limit in the Anthropic Console as well.
 
 ## Risk score
@@ -80,6 +81,8 @@ The weights and thresholds are design choices, not validated values.
   measured accuracy on real traffic.
 - Time to block is measured inside this one process. It shows that the decision comes before the next request. It says
   nothing about the speed of a real router.
+- A lab keeps its newest 5000 events plus those behind its incidents and latest actions. In a very busy lab, links in
+  old audit entries can point to events that are gone. The entries themselves stay.
 - A device that copies a household hardware address would be treated as that household device.
 - "Normal" traffic is a fixed list for this home, not learned.
 - A slow attacker who stays under the thresholds and never touches the decoy scores low.

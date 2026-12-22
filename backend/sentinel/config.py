@@ -47,6 +47,8 @@ class Settings:
     llm_runs_at_once: int = 3
     llm_runs_per_hour_per_lab: int = 6
     llm_runs_per_hour_per_client: int = 30
+    # Below the server's limit, so one visitor cannot use up the day for everyone.
+    llm_runs_per_day_per_client: int = 25
     llm_runs_per_day: int = 100
 
 
@@ -62,5 +64,8 @@ def settings_from_env() -> Settings:
         llm_provider=os.environ.get("LLM_PROVIDER", "anthropic").strip().lower(),
         llm_model=os.environ.get("LLM_MODEL", "").strip() or Settings.llm_model,
         llm_api_key=os.environ.get("ANTHROPIC_API_KEY", "").strip(),
+        llm_runs_per_day_per_client=int(
+            os.environ.get("LLM_RUNS_PER_DAY_PER_CLIENT") or Settings.llm_runs_per_day_per_client
+        ),
         llm_runs_per_day=int(os.environ.get("LLM_RUNS_PER_DAY") or Settings.llm_runs_per_day),
     )

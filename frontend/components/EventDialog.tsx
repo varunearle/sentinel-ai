@@ -37,7 +37,7 @@ export function EventDialog({ seq, devices, readEvent, onClose }: Props) {
   return (
     <dialog ref={dialog} onClose={onClose} aria-labelledby="event-title">
       <h2 id="event-title">Event {seq}</h2>
-      {failed && <p>This event is no longer stored.</p>}
+      {failed && <p>This event is no longer stored. A busy lab drops its oldest events.</p>}
       {event && (
         <dl>
           <dt>Time</dt>

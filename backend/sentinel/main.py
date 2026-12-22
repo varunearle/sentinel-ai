@@ -93,6 +93,7 @@ async def _run_traffic(app: FastAPI, config: Settings) -> None:
             app.state.labs.remove_expired()
             app.state.labs.run_traffic()
             app.state.limiter.forget_old()
+            app.state.labs.forget_old()
         except Exception:
             log.exception("background traffic step failed")
 

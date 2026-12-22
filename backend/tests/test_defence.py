@@ -266,6 +266,28 @@ def test_household_devices_are_never_acted_on_whatever_the_score(visitor):
     assert {a["source_ip"] for a in waiting} == {home.ip(k) for k in ("owner_phone", "hub", "speaker")}
 
 
+def test_undoing_a_diversion_withdraws_the_block_request_beside_it(visitor):
+    home = visitor.lab.home
+    link = home.link("owner_phone")
+    for ip in range(2, 40):
+        link.ping(f"10.20.0.{ip}")
+    for name, password in DEFAULT_LOGINS * 3:
+        link.request(home.ip("lock"), 443, Request("POST", "/login", name, password), tls=True)
+    reply = link.request(home.ip("decoy_camera"), 80, Request("GET", BAIT, *CAMERA_LOGIN), tls=False)
+    visitor.plug("speaker", True)
+    divert = newest(visitor.state(), "divert")
+    visitor.decide(divert, "approve")
+    value = TOKEN.search(reply.response.body["text"]).group()
+    link.request(home.ip("lock"), 443, Request("POST", "/unlock", token=value), tls=True)
+    visitor.plug("speaker", True)
+    block = newest(visitor.state(), "block")
+    assert block["status"] == "pending_approval"
+    body = visitor.decide(divert, "undo")
+    assert newest(body, "block")["status"] == "replaced"
+    visitor.decide(block, "approve", expect=409)
+    assert visitor.defence.policy_state() == {}
+
+
 def test_a_household_name_does_not_make_a_household_device(visitor):
     home = visitor.lab.home
     object.__setattr__(home.hosts["attacker"], "hostname", "owner-phone")

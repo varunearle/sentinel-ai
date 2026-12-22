@@ -146,10 +146,12 @@ class LabManager:
     def delete(self, token: str) -> None:
         lab = self._labs.pop(_hash(token), None)
         if lab:
+            self._desk.forget(lab.world.investigations)
             self._store.delete_lab(lab.id)
 
     def reset(self, lab: Lab) -> None:
         """Start the same lab again with new addresses and no records."""
+        self._desk.forget(lab.world.investigations)
         self._store.delete_lab(lab.id)
         lab.world = self._new_world()
         lab.scans = 0
@@ -188,7 +190,9 @@ class LabManager:
 
     def _drop(self, keys: list[str]) -> None:
         for key in keys:
-            self._store.delete_lab(self._labs.pop(key).id)
+            lab = self._labs.pop(key)
+            self._desk.forget(lab.world.investigations)
+            self._store.delete_lab(lab.id)
 
     # What a visitor can do
 
@@ -197,6 +201,9 @@ class LabManager:
         if key == "decoy_camera" and self._settings.automatic_defence:
             lab.world.defence.devices_changed()
         self._save_events(lab)
+
+    def forget_old(self) -> None:
+        self._desk.forget_old()
 
     def run_traffic(self) -> None:
         """One step of normal traffic in every lab that somebody has open."""

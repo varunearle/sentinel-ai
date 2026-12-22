@@ -40,6 +40,7 @@ class Investigations:
 
     reports: dict[int, dict[str, Any]] = field(default_factory=dict)
     running: set[int] = field(default_factory=set)
+    tasks: set[asyncio.Task[None]] = field(default_factory=set)
     noted: dict[int, tuple[str, str, str, bool]] = field(default_factory=dict)
 
 
@@ -88,8 +89,8 @@ class Desk:
             report = kept.get(number)
             question = _question(incident)
             if report is None or report["question"] != question:
-                self._by_rules(bench, incident)
-                if incident["score"] >= ASK_AI_FROM:
+                made = self._by_rules(bench, incident)
+                if made and incident["score"] >= ASK_AI_FROM:
                     self._ask_ai(bench, incident)
             elif report["made_by"] == "rules" and report["evidence_until"] != incident["updated_at"]:
                 self._by_rules(bench, incident, report["ai_note"])
@@ -109,9 +110,18 @@ class Desk:
         if report and report["made_by"] == "ai" and same_evidence:
             return True  # the kept report answers the same question
         if number not in bench.investigations.running:
-            self._by_rules(bench, incident)
-            self._ask_ai(bench, incident)
+            if self._by_rules(bench, incident):
+                self._ask_ai(bench, incident)
         return True
+
+    def forget(self, investigations: Investigations) -> None:
+        """The lab was reset or ended. Stop paying for answers nobody will read."""
+        for task in investigations.tasks:
+            task.cancel()
+
+    def forget_old(self) -> None:
+        self._hourly.forget_old()
+        self._daily.forget_old()
 
     async def close(self) -> None:
         for task in self._tasks:
@@ -120,17 +130,23 @@ class Desk:
 
     # The two investigators
 
-    def _by_rules(self, bench: Bench, incident: dict[str, Any], ai_note: str | None = None) -> None:
+    def _by_rules(self, bench: Bench, incident: dict[str, Any], ai_note: str | None = None) -> bool:
         started, clock = now_iso(), time.perf_counter()
         case = bench.case_file(incident)
         notebook = _open_notebook(incident)
         raw = investigate_by_rules(case, notebook)
         # Our own report has to pass the same checks as anybody else's.
-        result = check_report(raw, case, bench.stored(cited_in(raw)))
+        try:
+            result = check_report(raw, case, bench.stored(cited_in(raw)))
+        except ReportRejected:
+            # Never let a bad report stop the lab. The one before it stays.
+            log.exception("rule-based report rejected")
+            return False
         self._keep(bench, incident, "rules", None, started, clock, notebook, result)
         bench.investigations.reports[incident["number"]]["ai_note"] = ai_note or (
             f"The AI investigator did not run: {self._unavailable}." if self._unavailable else None
         )
+        return True
 
     def _ask_ai(self, bench: Bench, incident: dict[str, Any]) -> None:
         number = incident["number"]
@@ -145,6 +161,8 @@ class Desk:
         task = asyncio.get_running_loop().create_task(self._run_ai(bench, incident, case))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        investigations.tasks.add(task)
+        task.add_done_callback(investigations.tasks.discard)
 
     def _over_limit(self, bench: Bench) -> str | None:
         limits = self._settings
@@ -154,6 +172,8 @@ class Desk:
             return "this lab used its AI runs for this hour"
         if not self._hourly.allow(f"client:{bench.client}", limits.llm_runs_per_hour_per_client):
             return "this network address used its AI runs for this hour"
+        if not self._daily.allow(f"client:{bench.client}", limits.llm_runs_per_day_per_client):
+            return "this network address used its AI runs for today"
         if not self._daily.allow("all", limits.llm_runs_per_day):
             return "the server used its AI runs for today"
         return None
@@ -187,6 +207,8 @@ class Desk:
         if report["question"] != _question(incident):
             current = next((i for i in bench.incidents() if i["number"] == number), None)
             if current:
+                # This run is over, so it must not count as one in progress.
+                self._tasks.discard(asyncio.current_task())
                 self._ask_ai(bench, current)
         elif result:
             self._keep(

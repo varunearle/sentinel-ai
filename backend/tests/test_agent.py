@@ -367,6 +367,67 @@ def test_new_labs_do_not_get_around_the_daily_limit(make_api):
     assert len(ai.cases) == 3
 
 
+def test_one_address_cannot_use_up_the_day_for_everyone(make_api):
+    ai = FakeAI()
+    app, api = make_api(ai, llm_runs_per_day_per_client=2, llm_runs_per_day=100)
+    for _ in range(4):
+        visitor = Visitor(app, api)
+        visitor.attack()
+        _, report = settle(visitor)
+    assert len(ai.cases) == 2
+    assert "this network address used its AI runs for today" in report["ai_note"]
+    visitor = Visitor(app, api)
+    visitor.lab.client = "somebody-else"
+    visitor.attack()
+    assert settle(visitor)[1]["made_by"] == "ai"
+
+
+def test_a_grown_incident_is_asked_again_with_a_single_slot(make_api):
+    ai = FakeAI(delay=0.2)
+    visitor = Visitor(*make_api(ai, llm_runs_at_once=1))
+    visitor.attack()  # the score grows while the first run is still open
+    _, report = settle(visitor)
+    assert (len(ai.cases), report["made_by"], report["recommended_action"]) == (2, "ai", "block")
+
+
+@pytest.mark.parametrize("ending", ["reset", "delete"])
+def test_ending_a_lab_stops_its_ai_run(make_api, ending):
+    app, api = make_api(FakeAI(delay=30), llm_runs_at_once=1)
+    visitor = Visitor(app, api)
+    visitor.attack()
+    desk = app.state.labs._desk
+    assert len(desk._tasks) == 1
+    if ending == "reset":
+        visitor.post("/api/session/reset")
+    else:
+        api.delete("/api/session", headers=visitor.headers)
+    deadline = time.monotonic() + 2
+    while desk._tasks and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert desk._tasks == set()
+
+
+def test_ai_counters_forget_old_visitors(make_api):
+    app, api = make_api(FakeAI())
+    Visitor(app, api).attack()
+    desk = app.state.labs._desk
+    assert desk._hourly._hits and desk._daily._hits
+    desk._hourly._clock = desk._daily._clock = lambda: time.time() + 2 * 86400
+    app.state.labs.forget_old()
+    assert (desk._hourly._hits, desk._daily._hits) == ({}, {})
+
+
+def test_a_bad_rule_based_report_never_stops_the_lab(visitor, monkeypatch):
+    def refuse(*_):
+        raise ReportRejected("test")
+
+    monkeypatch.setattr("sentinel.desk.check_report", refuse)
+    body = visitor.attack()
+    assert body["investigations"] == []
+    assert (body["actions"][0]["kind"], body["actions"][0]["status"]) == ("block", "active")
+    assert visitor.post("/api/incidents/1/investigate").status_code == 200
+
+
 def test_investigate_route_checks_its_input(visitor):
     assert visitor.post("/api/incidents/1/investigate").status_code == 404
     assert visitor.post("/api/incidents/x/investigate").status_code == 422

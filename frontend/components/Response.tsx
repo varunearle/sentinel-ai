@@ -26,7 +26,7 @@ function headline(action: Action): string {
     case "expired":
       return `${verb} ended after 15 minutes`;
     case "replaced":
-      return action.kind === "divert" ? "Diversion, replaced by a block" : "Replaced by a newer request";
+      return action.kind === "divert" ? "Diversion, replaced by a block" : "Block request withdrawn";
   }
 }
 
