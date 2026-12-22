@@ -28,6 +28,9 @@ It prints, in big text, the address to open on the other laptop (for example
 `http://10.20.161.195:8048`), and opens the dashboard on the Mac at
 `http://localhost:3000`. Keep that window open.
 
+`./live/start.py` runs live mode; `./live/start.py --guided` runs the in-browser
+guided simulation instead (the guided tour and attack buttons, no second laptop).
+
 Stop everything, from any terminal on the Mac:
 
 ```
