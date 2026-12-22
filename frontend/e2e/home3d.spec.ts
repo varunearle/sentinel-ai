@@ -40,6 +40,8 @@ test.describe("what the 3D home is given", () => {
     expect(route([blocked, owner(2)])).toMatchObject({ event: 2, kind: "normal", stops: ["owner_phone", "gateway", "lock"] });
     expect(route([owner(1), { ...blocked, seq: 2 }])).toMatchObject({ event: 2, kind: "blocked" });
     expect(route([event(1, "hub", "bulb"), event(2, "owner_phone", "lock")])).toMatchObject({ event: 2 });
+    // The routine of the house is not drawn, or the picture would never come to rest.
+    expect(route([event(1, "hub", "bulb"), event(2, "owner_phone", "camera")])).toBeNull();
   });
 
   test("the door opens only for the owner's accepted login", () => {
@@ -186,7 +188,7 @@ test.describe("the 3D home on the page", () => {
         seen.push({
           ...(await page.evaluate(() => {
             const box = document.querySelector(".home3d-canvas")!.getBoundingClientRect();
-            const parts = [...document.querySelectorAll(".story, .lock-card, .attack, .risk, .decisions:not(.nothing)")];
+            const parts = [...document.querySelectorAll(".story, .lock-card, .attack, .risk, .decisions")];
             return {
               share: (box.width * box.height) / (innerWidth * innerHeight),
               bottom: document.querySelector("[role=tablist]")!.getBoundingClientRect().bottom,
@@ -326,11 +328,35 @@ test.describe("the 3D home on the page", () => {
     await expect.poll(gate, { timeout: 15_000 }).toBe(false);
     await page.getByRole("button", { name: "Owner opens the door" }).first().click();
     await expect.poll(gate, { timeout: 15_000, intervals: [50] }).toBe(true);
-    await expect(page.locator(".home3d .caption")).toContainText("everyday traffic");
+    await expect(page.locator(".home3d .caption")).toContainText("Smart lock, normal");
     await expect(label).toHaveCount(1);
     await page.getByLabel("Go to a room").selectOption("front");
     await page.waitForTimeout(1600);
     await expect(label).toHaveCount(1);
+  });
+
+  test("the demo has a start and an end: afterwards nothing moves and the last scene stays", async ({ page }) => {
+    test.setTimeout(120_000);
+    await open(page, "3d");
+    await drawn3d(page);
+    const box = page.locator(".decisions");
+    await expect(box).toContainText("What is going on");
+    await page.getByRole("button", { name: "Run guided demo" }).click();
+    await expect(box).toContainText("Part 1 of 5");
+    const parts = new Set<string>();
+    await expect.poll(async () => { const t = await box.innerText(); parts.add(t.match(/Part \d/)?.[0] ?? ""); return t; }, { timeout: 60_000, intervals: [150] }).toMatch(/Finished in 0:\d\d/);
+    expect([1, 2, 3, 4].filter((n) => !parts.has(`Part ${n}`))).toEqual([]);
+    await expect.poll(() => stats(page).then((s) => s.looping), { timeout: 20_000 }).toBe(false);
+    // Longer than a request counts as new, and longer than three routine requests of the house take.
+    const seen = [];
+    for (let i = 0; i < 26; i += 1) {
+      const s = await stats(page);
+      seen.push([s.effects.playing, s.effects.shield, s.drawn.join()].join());
+      await page.waitForTimeout(500);
+    }
+    expect([...new Set(seen)]).toEqual(["false,true,attacker,gateway"]);
+    await expect(page.locator(".home3d .caption")).toContainText("End of the demo");
+    await expect(box.getByRole("button", { name: "Undo block" })).toBeInViewport({ ratio: 1 });
   });
 
   test("with reduced motion the result is shown without movement", async ({ page }) => {

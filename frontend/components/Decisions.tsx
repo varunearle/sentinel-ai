@@ -1,10 +1,14 @@
 import type { Action, Decision, LabState } from "@/lib/api";
+import type { DemoState } from "@/lib/demo";
 import { nameOf } from "@/lib/describe";
+import { goingOn, partOf, PARTS, progressOf, type DemoClock } from "@/lib/goingOn";
 import { inForce, isPending, target } from "@/lib/story";
 import { useSettled } from "@/lib/useSettled";
 
 type Props = {
   lab: LabState;
+  demo: DemoState;
+  clock: DemoClock;
   busy: string | null;
   blocked: boolean;
   now: number;
@@ -23,7 +27,8 @@ function tested(action: Action): string {
   return check.passed ? `Tested: the request was ${check.actual}.` : `Test failed: got ${check.actual}.`;
 }
 
-export function Decisions({ lab, busy, blocked, now, onDecide }: Props) {
+/** What is going on, and the owner's answers to it. */
+export function Decisions({ lab, demo, clock, busy, blocked, now, onDecide }: Props) {
   const pending = lab.actions.filter(isPending);
   const active = lab.actions.filter(inForce);
   // Spoken when it changes. The countdown is left out, or it would be read every second.
@@ -31,6 +36,8 @@ export function Decisions({ lab, busy, blocked, now, onDecide }: Props) {
     ...pending.map((a) => `Your decision is needed about ${target(a.source_ip, lab)}.`),
     ...active.map((a) => `${nameOf(a.source_ip, lab.home)} is ${a.kind === "block" ? "blocked" : "diverted"}.`),
   ].join(" ");
+  const part = partOf(demo);
+  const progress = progressOf(demo, clock, now);
   const off = busy !== null || blocked;
   const settled = useSettled([...pending, ...active].map((a) => `${a.id} ${a.status}`).join());
   // Not "disabled" while it settles, so somebody using the keyboard keeps their place.
@@ -41,18 +48,24 @@ export function Decisions({ lab, busy, blocked, now, onDecide }: Props) {
   });
   return (
     <section
-      className={`panel decisions ${pending.length > 0 ? "waiting-owner" : active.length === 0 ? "nothing" : ""}`}
+      className={`panel decisions ${pending.length > 0 ? "waiting-owner" : ""}`}
       aria-labelledby="decide-title"
     >
-      <h2 id="decide-title">{pending.length > 0 ? "Your decision is needed" : "Your controls"}</h2>
+      <div className="going">
+        <h2 id="decide-title">{pending.length > 0 ? "Your decision is needed" : "What is going on"}</h2>
+        {progress && <span className="progress">{progress}</span>}
+      </div>
+      {part !== null && (
+        <div className="demo-parts" aria-hidden="true">
+          {Array.from({ length: PARTS }, (_, i) => (
+            <i key={i} className={i < part || demo.phase === "done" ? "past" : i === part ? "current" : ""} />
+          ))}
+        </div>
+      )}
       <p className="hidden" role="status">
         {spoken}
       </p>
-      {pending.length + active.length === 0 && (
-        <p className="muted">
-          Nothing is blocked or diverted. Undo, Approve and Reject appear here when SENTINEL acts or needs your answer.
-        </p>
-      )}
+      {pending.length === 0 && <p className="now">{goingOn(lab, demo)}</p>}
       <ul>
         {pending.map((action) => (
           <li key={action.id}>
@@ -78,7 +91,7 @@ export function Decisions({ lab, busy, blocked, now, onDecide }: Props) {
               <strong>
                 {nameOf(action.source_ip, lab.home)}: {action.kind === "block" ? "blocked" : "diverted"}
               </strong>{" "}
-              {action.kind === "block" ? timeLeft(action, now) : "Camera requests go to the fake camera."} {tested(action)}
+              {action.kind === "block" && timeLeft(action, now)} {tested(action)}
             </p>
             <button type="button" {...press(action.id, "undo")}>
               Undo {action.kind === "block" ? "block" : "diversion"}

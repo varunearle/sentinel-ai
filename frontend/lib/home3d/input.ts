@@ -52,16 +52,21 @@ export function sceneState(lab: LabState): SceneState {
   };
 }
 
+// What the devices in the house ask each other all day, one request every few seconds.
+// It is in the Gateway Log. Drawn here, it would look like an attack that never ends.
+const ROUTINE = ["owner_phone>bulb", "owner_phone>camera", "owner_phone>hub", "hub>lock", "hub>speaker", "hub>bulb", "speaker>internet"];
+const isRoutine = (f: Flow) => f.kind === "normal" && ROUTINE.includes(`${f.from}>${f.to}`);
+
 /**
  * The newest request that reached this page a moment ago. One that is not normal goes
- * first, so everyday traffic does not hide it. Only the owner at the door replaces it.
+ * first, and the routine of the house is left out. Only the owner at the door replaces it.
  */
 export function newestRoute(lab: LabState, arrivals: Arrival[], now: number): Route | null {
   const recent = arrivals.filter((a) => now - a.at < LIVE_MS);
   const flows = flowsFrom(
     lab.events.filter((e) => recent.some((a) => e.seq >= a.from && e.seq <= a.to)),
     lab,
-  );
+  ).filter((f) => !isRoutine(f));
   const unusual = flows.filter((f) => f.kind !== "normal");
   const newer = (a: Flow | null, b: Flow) => (a && a.events.at(-1)! > b.events.at(-1)! ? a : b);
   const last = (unusual.length > 0 ? unusual : flows).reduce(newer, null as Flow | null);

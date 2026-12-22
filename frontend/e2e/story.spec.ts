@@ -6,7 +6,7 @@ test("a new lab is idle and invents nothing", async ({ page }) => {
   await open(page);
   await expect(story(page)).toContainText("The home is quiet.");
   await expect(page.locator(".value")).toContainText("0 of 100");
-  await expect(decisions(page)).toContainText("Nothing is blocked or diverted");
+  await expect(decisions(page)).toContainText("No attack is running");
   await expect(page.getByRole("button", { name: /^(Undo|Approve|Reject)/ })).toHaveCount(0);
   for (const kind of ["suspicious", "diverted", "blocked"]) await expect(wires(page, kind)).toHaveCount(0);
   await expect(await openTab(page, "Investigation")).toContainText("No incidents yet");

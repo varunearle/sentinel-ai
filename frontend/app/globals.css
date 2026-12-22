@@ -239,6 +239,13 @@ button.text { min-height: 26px; padding: 0 8px; }
 .alert .gauge i { background: var(--suspicious); }
 .high .gauge i, .critical .gauge i { background: var(--high); }
 .gauge span { position: absolute; top: 0; padding: 9px 0 0 4px; border-left: 2px solid var(--ink); height: 24px; line-height: 1.1; color: var(--soft); }
+.going { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.progress { font-size: 14px; font-weight: 700; color: var(--soft); font-variant-numeric: tabular-nums; }
+.demo-parts { display: grid; grid-auto-flow: column; gap: 4px; margin: 2px 0 5px; }
+.demo-parts i { height: 5px; background: #dbe3e8; }
+.demo-parts .past { background: var(--normal); }
+.demo-parts .current { background: var(--suspicious); }
+.decisions .now { margin: 0; font-size: 15px; line-height: 1.3; }
 .decisions ul { list-style: none; margin: 0; padding: 0; }
 .decisions li { display: flex; gap: 6px 14px; align-items: center; justify-content: space-between; padding: 6px 0; }
 .decisions li + li { border-top: 1px solid var(--line); }
@@ -359,9 +366,9 @@ button.text { min-height: 26px; padding: 0 8px; }
   .in-3d .home3d:has(.home3d-list) .offer { right: 210px; }
   .in-3d .feed-names > div { place-items: start center; padding-top: 52px; }
   .in-3d .caption { position: absolute; z-index: 2; left: 252px; bottom: 10px; max-width: calc(100% - 262px); margin: 0; padding: 4px 10px; border-radius: 4px; background: #18222ad9; color: #fff; }
-  .show-3d:has(.decisions:not(.nothing)) .caption { max-width: calc(100% - 262px - 402px); }
+  .show-3d .caption { max-width: calc(100% - 262px - 402px); }
   /* No room for it between the score, the decision and the open list. */
-  .show-3d:has(.decisions:not(.nothing)):has(.home3d-list) .caption { display: none; }
+  .show-3d:has(.home3d-list) .caption { display: none; }
   .show-3d .risk, .show-3d .decisions { grid-area: map; z-index: 3; align-self: end; margin: 10px; min-height: 0; max-height: none; padding: 7px 12px; }
   .show-3d .risk { justify-self: start; width: 232px; }
   .show-3d .risk .muted, .show-3d .risk .device-check { display: none; }
@@ -369,7 +376,6 @@ button.text { min-height: 26px; padding: 0 8px; }
   .show-3d .gauge { margin: 4px 0 20px; }
   .show-3d .decisions { justify-self: end; width: 392px; max-height: calc(100% - 120px); }
   .show-3d .decisions.waiting-owner { padding: 7px 10px; }
-  .show-3d .decisions.nothing { position: absolute; clip-path: inset(50%); }
   .show-3d:has(.home3d-list) .decisions { margin-right: 210px; }
   .dash:fullscreen .only-full { display: inline; }
   .dash:fullscreen { height: 100vh; padding: 10px; background: var(--paper); }

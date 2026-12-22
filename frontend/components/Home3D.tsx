@@ -51,7 +51,7 @@ function routeInWords({ event, from, to, kind, key }: Route, lab: LabState): str
     return device ? labelOf(device) : key === "internet" ? "the internet" : "Gateway";
   };
   const end = {
-    normal: ", everyday traffic",
+    normal: ", normal",
     suspicious: ", suspicious",
     diverted: ", diverted by the gateway",
     blocked: ", stopped at the gateway",
@@ -80,7 +80,12 @@ export default function Home3D({ lab, arrivals, now, live, demo, onFail }: Props
   const state = sceneState(lab);
   const door = doorOpening(lab, arrivals);
   const items = itemsOf(lab, door !== null && now < door.until);
-  const route = newestRoute(lab, arrivals, now);
+  const recent = newestRoute(lab, arrivals, now);
+  // The last scene of the demo stays, so the end can be seen.
+  const lastScene = useRef<Route | null>(null);
+  if (recent) lastScene.current = recent;
+  const held = demo.phase === "done" && state.attackerBlocked && lastScene.current?.kind === "blocked" ? lastScene.current : null;
+  const route = recent ?? held;
   const scan = newestScan(lab, arrivals, now);
   const chosen = items.find((i) => i.key === selected);
 
@@ -276,8 +281,8 @@ export default function Home3D({ lab, arrivals, now, live, demo, onFail }: Props
           : view === "compare"
             ? "A guest visit switches the lamp. Only the home camera shows it."
             : route
-              ? `Live: ${routeInWords(route, lab)}.`
-              : "Idle: no request at this moment."}
+              ? `${recent ? "Live" : "End of the demo. Last request"}: ${routeInWords(route, lab)}.`
+              : "No attack at this moment. The normal traffic of the house is in the Gateway Log."}
         {chosen && <strong> {`${chosen.name}: ${chosen.state}.`}</strong>}
       </p>
     </div>

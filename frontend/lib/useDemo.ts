@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AttackStep, LabState } from "./api";
 import { IDLE, runDemo, type DemoState } from "./demo";
+import type { DemoClock } from "./goingOn";
 
 const wait = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -20,6 +21,7 @@ type Lab = {
 /** Runs the guided demo once at a time, and stops it before a reset. */
 export function useDemo({ lab, attackNow, resetNow, labKey, reset }: Lab) {
   const [demo, setDemo] = useState<DemoState>(IDLE);
+  const [clock, setClock] = useState<DemoClock>(null);
   const running = useRef<{ control: AbortController; ended: Promise<DemoState> } | null>(null);
 
   useEffect(() => () => running.current?.control.abort(), []);
@@ -34,6 +36,7 @@ export function useDemo({ lab, attackNow, resetNow, labKey, reset }: Lab) {
     async (from: number) => {
       if (running.current || !lab) return;
       const control = new AbortController();
+      setClock({ start: Date.now(), end: null });
       const ended = runDemo(
         { attack: attackNow, reset: resetNow, labKey, wait, report: setDemo, signal: control.signal },
         lab,
@@ -41,6 +44,7 @@ export function useDemo({ lab, attackNow, resetNow, labKey, reset }: Lab) {
       );
       running.current = { control, ended };
       await ended;
+      setClock((c) => c && { ...c, end: Date.now() });
       running.current = null;
     },
     [lab, attackNow, resetNow, labKey],
@@ -59,5 +63,5 @@ export function useDemo({ lab, attackNow, resetNow, labKey, reset }: Lab) {
     setDemo(IDLE);
   }, [reset]);
 
-  return { demo, start: () => start(0), resume: () => start(demo.step), stop, resetAll };
+  return { demo, clock, start: () => start(0), resume: () => start(demo.step), stop, resetAll };
 }

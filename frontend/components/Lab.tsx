@@ -57,7 +57,7 @@ function Waiting({ since, now, problem, onRetry }: { since: number; now: number;
 export function Lab() {
   const tools = useLab();
   const { lab, arrivals, answeredAt, problem, notice, busy, retry, readEvent, readAudit } = tools;
-  const { demo, start, resume, stop, resetAll } = useDemo(tools);
+  const { demo, clock, start, resume, stop, resetAll } = useDemo(tools);
   const [openEvent, setOpenEvent] = useState<number | null>(null);
   const now = useNow();
   const [boardsOn, setBoardsOn] = useState(true);
@@ -137,7 +137,7 @@ export function Lab() {
           />
         </div>
         <ScorePanel lab={lab} />
-        <Decisions lab={lab} busy={busy} blocked={problem !== null} now={now} onDecide={tools.decide} />
+        <Decisions lab={lab} demo={demo} clock={clock} busy={busy} blocked={problem !== null} now={now} onDecide={tools.decide} />
       </div>
 
       <Tabs
