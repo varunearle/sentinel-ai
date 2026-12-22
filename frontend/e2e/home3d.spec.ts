@@ -94,7 +94,7 @@ test.describe("what the 3D home is given", () => {
     const probes = [event(1, "attacker", "lock"), event(2, "attacker", "10.20.0.99", { outcome: "timeout" }), event(3, "attacker", "hub"), event(4, "attacker", "bulb", { outcome: "timeout" }), event(5, "attacker", "camera")];
     const incidents = (rule: string) => [{ number: 1, score: 15, timeline: [{ rule, src_ip: IPS.attacker, ts: TS, events: [1] }] }] as unknown as LabState["incidents"];
     const scan = (changes: Partial<LabState>, at = arrived) => newestScan(lab({ events: probes, ...changes }), at, now);
-    expect(scan({ incidents: incidents("scanning") })).toEqual({ event: 5, from: "attacker", reached: ["lock", "hub", "camera"] });
+    expect(scan({ incidents: incidents("scanning") })).toEqual({ event: 5, last: 5, from: "attacker", reached: ["lock", "hub", "camera"] });
     expect(scan({ incidents: incidents("passwords") })).toBeNull();
     expect(scan({ incidents: [] })).toBeNull();
     expect(scan({ incidents: incidents("scanning") }, [])).toBeNull();
@@ -102,13 +102,13 @@ test.describe("what the 3D home is given", () => {
 
   test("the camera follows the demo", () => {
     const at = (phase: string, n: number) => demoPlace({ phase, step: n, message: "" } as Parameters<typeof demoPlace>[0]);
-    expect([0, 1, 2, 3, 4].map((n) => at("running", n))).toEqual(["home", "front", "decoy_camera", "lock", "front"]);
-    expect(at("pausing", 3)).toBe("decoy_camera"); // the step that just ran
+    expect([0, 1, 2, 3, 4].map((n) => at("running", n))).toEqual(["home", "front", "front", "door", "front"]);
+    expect(at("pausing", 4)).toBe("door"); // the step that just ran
     expect([at("done", 4), at("idle", 0), at("failed", 2)]).toEqual(["front", null, null]);
   });
 });
 
-type Effects = { playing: boolean; shield: boolean; key: boolean; ghost: boolean; dark: boolean; found: string[]; light: number };
+type Effects = { playing: boolean; shield: boolean; key: boolean; ghost: boolean; scan: boolean; gate: boolean; dark: boolean; found: string[]; light: number };
 type Stats = { effects: Effects; frames: number; drawn: string[]; angle: number; mode: string; looping: boolean; end: number[] | null; at: number[]; geometries: number; triangles: number };
 const canvas = (page: Page) => page.locator(".home3d-canvas canvas");
 const stats = (page: Page) => canvas(page).evaluate((el) => (el as unknown as { stats: () => Stats }).stats());
@@ -312,6 +312,25 @@ test.describe("the 3D home on the page", () => {
     await expect.poll(async () => { const s = await stats(page); return [s.effects.playing, s.looping, s.effects.light]; }, { timeout: 20_000 }).toEqual([false, false, 1]);
     await page.getByRole("button", { name: "Undo block" }).first().click();
     await expect.poll(async () => (await effects()).dark, { timeout: 15_000 }).toBe(false);
+  });
+
+  test("the gateway is named, and every signal is shown passing it", async ({ page }) => {
+    await open(page, "3d");
+    await drawn3d(page);
+    const label = page.locator(".home3d-canvas .marker:visible", { hasText: "Gateway" });
+    await expect(label).toHaveCount(1);
+    const gate = () => stats(page).then((s) => s.effects.gate);
+    await step(page, 1).click();
+    await expect.poll(gate, { timeout: 15_000, intervals: [50] }).toBe(true);
+    expect((await stats(page)).effects.scan).toBe(true);
+    await expect.poll(gate, { timeout: 15_000 }).toBe(false);
+    await page.getByRole("button", { name: "Owner opens the door" }).first().click();
+    await expect.poll(gate, { timeout: 15_000, intervals: [50] }).toBe(true);
+    await expect(page.locator(".home3d .caption")).toContainText("everyday traffic");
+    await expect(label).toHaveCount(1);
+    await page.getByLabel("Go to a room").selectOption("front");
+    await page.waitForTimeout(1600);
+    await expect(label).toHaveCount(1);
   });
 
   test("with reduced motion the result is shown without movement", async ({ page }) => {

@@ -51,7 +51,7 @@ function routeInWords({ event, from, to, kind, key }: Route, lab: LabState): str
     return device ? labelOf(device) : key === "internet" ? "the internet" : "Gateway";
   };
   const end = {
-    normal: "",
+    normal: ", everyday traffic",
     suspicious: ", suspicious",
     diverted: ", diverted by the gateway",
     blocked: ", stopped at the gateway",

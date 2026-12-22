@@ -171,6 +171,14 @@ The Results page opened and four of its data files matched the repository. No pa
 backend tests passed on our computer. In the full browser run 93 of 94 passed. The other was a test that clicked in the
 moment in which clicks are now ignored. It was corrected and passed when its file was run again.
 
+## v2.2.1: the gateway is easy to see in the 3D home
+
+A visitor thought that signals skip the gateway and repeat. A recording showed that every path did pass the gateway, but
+the "Router" label covered the "Gateway" label, two close-ups left the gateway outside the picture, and new everyday
+requests, one about every 4 seconds, looked like the attack repeating. Now the gateway label goes first, the gateway lights
+up as a signal passes, the demo's camera keeps it in view, and everyday traffic is fainter and named as such. The router
+is called "Hub", like in the rest of the app. 100 of 100 browser tests passed on our computer.
+
 ## v2.2: attack effects in the 3D home
 
 Checked on 22 December 2026 on our computer. 99 of 99 browser tests passed. Every effect is started by a recorded event:

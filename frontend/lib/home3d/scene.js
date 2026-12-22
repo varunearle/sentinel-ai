@@ -12,6 +12,8 @@ const presets={
   home:[[0,.12,1.24],[7.4,16.1,21.8]],
   // From the attacker's laptop and the decoy to the gateway and the lock.
   front:[[-.55,.55,3.1],[1.9,8.1,17.4]],
+  // The front door and the gateway together.
+  door:[[1.9,.75,2.7],[3.1,5.9,12.6]],
   living:[[-2.42,.64,1.18],[2.4,5.7,6.9]],
   kitchen:[[-2.52,.86,-1.76],[.14,4.25,4.35]],
   bedroom:[[2.99,.76,-1.48],[4.49,4.96,4.24]],
@@ -38,7 +40,8 @@ export function initScene(container,panelCanvas,onSelect,onFailure){
     views[id]=c;
   }
   const markers={};
-  const labels={hub:'Router',gateway:'Gateway',camera:'Home camera',decoy_camera:'Decoy',lock:'Lock',attacker:'Laptop',guest_phone:'Guest',owner_phone:'Phone',bulb:'Light',speaker:'Speaker',panel:'Status panel'};
+  // Where two labels would cover each other, the one named first stays.
+  const labels={gateway:'Gateway',attacker:'Laptop',decoy_camera:'Decoy',lock:'Lock',camera:'Home camera',hub:'Hub',guest_phone:'Guest',owner_phone:'Phone',bulb:'Light',speaker:'Speaker',panel:'Status panel'};
   for(const [key,name] of Object.entries(labels)){
     const b=document.createElement('button');b.type='button';b.tabIndex=-1;b.className='marker';b.textContent=name;b.onclick=()=>onSelect(key);
     container.append(b);markers[key]=b;
@@ -81,7 +84,7 @@ export function initScene(container,panelCanvas,onSelect,onFailure){
     if(!coords)return;
     const target=V(...coords[0]),dest=V(...coords[1]);
     const ratio=Math.max(.2,width/height);
-    if(key==="home"||key==="front")dest.sub(target).multiplyScalar(ratio>1.7?.82:Math.max(.99,1.25/ratio)).add(target);
+    if(["home","front","door"].includes(key))dest.sub(target).multiplyScalar(ratio>1.7?.82:Math.max(.99,1.25/ratio)).add(target);
     if(instant||quick){
       moving=null;orbit.target.copy(target);camera.position.copy(dest);orbit.update();
     }else moving={at:performance.now(),first:camera.position.clone(),from:orbit.target.clone(),target,dest};
@@ -117,7 +120,7 @@ export function initScene(container,panelCanvas,onSelect,onFailure){
     drawn=e.stops;
     effects.play(e,path,tones[e.kind],e.asked&&nodes[e.asked]?arc(['gateway',e.asked]):null);
   }
-  function scan(e){effects.scan(e&&nodes[e.from]?e:null);invalidate()}
+  function scan(e){effects.scan(e&&nodes[e.from]?e:null,arc);invalidate()}
   function markerLayout(){
     const rects=[];
     const keys=Object.keys(markers).sort((a,b)=>Number(b===selected)-Number(a===selected));

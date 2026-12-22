@@ -3,7 +3,8 @@
 // They lie beside the house model and change nothing in it.
 import * as T from 'three';
 
-const TRAVEL=1450,SHIELD=1.25,SHARDS=34;
+// On the way through, a signal stays at the gateway for a moment: there it is checked.
+const TRAVEL=1700,CHECK=[.42,.6],SHIELD=1.25,SHARDS=34;
 const LENGTH={impact:1250,arrive:1100,back:2500,refuse:1200,scan:3000};
 const DEFENCE=0x5cf2d6,REFUSED=0xff5854,DECOY=0xc28aff,SCAN=0xffb537,GOLD=0xffd36b;
 const V=(...p)=>new T.Vector3(...p);
@@ -61,7 +62,10 @@ export function makeEffects(scene,nodes){
   const signal=halo(9),spot=halo(6),flash=halo(9);
   const ringGeometry=new T.RingGeometry(.93,1,56);
   const ring=order=>mesh(ringGeometry,new T.MeshBasicMaterial({...over,side:T.DoubleSide}),order);
-  const rings=[ring(7),ring(7)];
+  const rings=[ring(7),ring(7)],gateRing=ring(10),gateLight=halo(6),gate=nodes.gateway.position;
+  // One line from the gateway to each device, for the scan.
+  const fans=new Map(Object.keys(nodes).map(k=>[k,mesh(new T.BufferGeometry(),pathMaterial(false),7)]));
+  const entry=mesh(new T.BufferGeometry(),pathMaterial(false),8);
 
   // The shield stands at the gateway and faces the side the request came from.
   const shield=mesh(new T.SphereGeometry(1,40,28),shader({tone:new T.Color(DEFENCE),axis:V(0,0,1),a:V(1,0,0),b:V(0,1,0),up:0,wave:-1,hot:0},
@@ -131,6 +135,12 @@ export function makeEffects(scene,nodes){
     const long=line.getLength(),stopped=route.kind==='blocked',end=line.getPointAt(1);
     let stop=1;
     if(stopped)for(let i=100;i>0;i--){if(line.getPointAt(i/100).distanceTo(end)>=SHIELD){stop=i/100;break}}
+    let through=null;
+    if(!stopped&&route.stops.includes('gateway')){
+      const near=i=>line.getPointAt(i/100).distanceTo(gate);
+      let best=0;for(let i=1;i<=100;i++)if(near(i)<near(best))best=i;
+      through=best/100;
+    }
     path.geometry=pathGeometry(line);
     const u=path.material.uniforms;u.tone.value.set(tone);u.size.value=long;u.stop.value=stop;
     if(askedPoints){
@@ -142,9 +152,26 @@ export function makeEffects(scene,nodes){
       shield.position.copy(end);s.axis.value.copy(axis);s.a.value.copy(a);s.b.value.copy(axis).cross(a);
     }
     const more=stopped?LENGTH.impact:route.key==='taken'?LENGTH.back:route.key==='refused'?LENGTH.refuse:route.kind==='diverted'?LENGTH.arrive:0;
-    run={at:null,route,tone,stop,stopped,end,asked:!!askedPoints,length:TRAVEL+more};
+    run={at:null,route,tone,stop,stopped,end,through,asked:!!askedPoints,length:TRAVEL+more};
   }
-  function startScan(next){scan=next?{...next,at:null}:null}
+  function setLine(m,points){
+    m.geometry.dispose();m.geometry=new T.BufferGeometry();
+    if(!points)return;
+    const l=newLine(points);m.geometry=pathGeometry(l);m.material.uniforms.tone.value.set(SCAN);m.material.uniforms.size.value=l.getLength();
+  }
+  /** `arc` gives the points of a line between two places. */
+  function startScan(next,arc){
+    scan=next?{...next,at:null}:null;
+    setLine(entry,scan&&arc([scan.from,'gateway']));
+    for(const [k,m] of fans)setLine(m,scan?.reached.includes(k)?arc(['gateway',k]):null);
+  }
+  /** A ring at the gateway when a signal comes in. */
+  function pulse(since,tone,camera,strong=1){
+    const g=clamp(since/750);
+    gateRing.visible=g>0&&g<1;gateRing.position.copy(gate);gateRing.quaternion.copy(camera.quaternion);gateRing.scale.setScalar(.25+out(g)*.85*strong);
+    gateRing.material.color.set(tone);gateRing.material.opacity=(1-g)*strong;
+    place(gateLight,gate,1.5*strong,tone,g>0?.75*(1-g)*strong:0);
+  }
 
   function showKey(at,camera,alpha,lean=0){
     const far=camera.position.distanceTo(at),size=Math.max(.2,far*.043);
@@ -157,12 +184,15 @@ export function makeEffects(scene,nodes){
     const {route,tone,stop,stopped,end,length}=run;
     run.at??=now;
     const t=quick?length:Math.min(length,now-run.at),after=t-TRAVEL,moving=t<TRAVEL,rest=t>=length;
-    const f=Math.min(1,t/TRAVEL)*stop,u=path.material.uniforms;
-    path.visible=true;u.head.value=f;u.comet.value=moving?1:0;u.shift.value=t*.0011;u.fade.value=1;
+    const part=Math.min(1,t/TRAVEL),through=run.through,[inAt,outAt]=CHECK,passes=through>.02&&through<.98;
+    const f=!passes?part*stop:part<inAt?part/inAt*through:part<outAt?through:through+(part-outAt)/(1-outAt)*(1-through);
+    const u=path.material.uniforms,quiet=route.kind==='normal';
+    if(through!==null&&!rest)pulse(t-TRAVEL*(passes?inAt:1),tone,camera,quiet?.6:1);
+    path.visible=true;u.head.value=f;u.comet.value=moving?1:0;u.shift.value=t*.0011;u.fade.value=quiet?.5:1;
     const here=line.getPointAt(f),far=camera.position.distanceTo(here);
     const carries=route.key==='refused'||route.key==='stopped';
     if(moving){
-      place(signal,here,Math.max(.3,far*.055),tone,1);
+      place(signal,here,Math.max(.3,far*.055)*(quiet?.65:1),tone,1);
       if(carries)showKey(here,camera,1);
     }
     if(run.asked){
@@ -212,13 +242,17 @@ export function makeEffects(scene,nodes){
 
   function drawScan(now,quick,camera){
     scan.at??=now;
-    const t=quick?LENGTH.scan:Math.min(LENGTH.scan,now-scan.at),rest=t>=LENGTH.scan,from=nodes[scan.from].position;
-    const s=floor.material.uniforms,g=t/2100;
-    floor.visible=g<1;floor.position.set(from.x,.09,from.z);s.at.value=out(g)*.93;s.fade.value=1-clamp((g-.6)/.4);
+    const t=quick?LENGTH.scan:Math.min(LENGTH.scan,now-scan.at),rest=t>=LENGTH.scan;
+    // Every request of the scan goes to the gateway first, and from there to the device.
+    const s=floor.material.uniforms,g=(t-700)/2000,shift=t*.0011;
+    const draw=(m,head)=>{const u=m.material.uniforms;m.visible=head>0;u.head.value=clamp(head);u.comet.value=head<1?1:0;u.shift.value=shift;u.fade.value=.9};
+    draw(entry,Math.max(.001,t/700));if(!rest)pulse(t-700,SCAN,camera);
+    floor.visible=g>0&&g<1;floor.position.set(gate.x,.09,gate.z);s.at.value=out(g)*.93;s.fade.value=1-clamp((g-.6)/.4);
     // In the order in which the gateway recorded them.
     const seen=scan.reached.filter(k=>nodes[k]?.visible);
     seen.forEach((k,i)=>{
-      const [light,r]=found.get(k),h=clamp((t-350-i*(1700/Math.max(1,seen.length)))/700),at=nodes[k].position;
+      const start=750+i*(1150/Math.max(1,seen.length)),[light,r]=found.get(k),h=clamp((t-start-450)/600),at=nodes[k].position;
+      draw(fans.get(k),(t-start)/450);
       place(light,at,1.5,SCAN,h===0?0:.3+.65*(1-h));
       r.visible=h>0&&h<1;r.position.copy(at);r.quaternion.copy(camera.quaternion);r.scale.setScalar(.2+out(h)*.75);
       r.material.color.set(SCAN);r.material.opacity=1-h;
@@ -231,11 +265,13 @@ export function makeEffects(scene,nodes){
     const passed=Math.min(80,Math.max(0,now-last));last=now;
     all.children.forEach(o=>o.visible=false);
     let busy=false;
-    if(shown&&scan)busy=!drawScan(now,quick,camera)||busy;
-    if(shown&&run)busy=!drawRoute(now,quick,camera)||busy;
-    const attack=busy&&(!!scan||run?.route.kind!=='normal');
+    // A request of the scan is already in its picture. A later one takes over.
+    const scanning=!!scan&&!(run&&run.route.event>scan.last),routing=!!run&&!scanning;
+    if(shown&&scanning)busy=!drawScan(now,quick,camera)||busy;
+    if(shown&&routing)busy=!drawRoute(now,quick,camera)||busy;
+    const attack=busy&&(scanning||run.route.kind!=='normal');
     // The laptop goes dark after the signal was seen, not before.
-    const darkTo=blocked&&(dark>0||!(busy&&run&&now-run.at<TRAVEL+200))?1:0,dimTo=attack?1:0;
+    const darkTo=blocked&&(dark>0||!(busy&&routing&&now-run.at<TRAVEL+200))?1:0,dimTo=attack?1:0;
     const near=(v,to,ms)=>quick?to:Math.abs(to-v)<=passed/ms?to:v+Math.sign(to-v)*passed/ms;
     dark=near(dark,darkTo,350);dim=near(dim,dimTo,600);
     screen.visible=dark>0&&nodes.attacker.visible;screen.face.material.opacity=dark;
@@ -251,7 +287,7 @@ export function makeEffects(scene,nodes){
     /** 1 is the normal light. */
     light:()=>1-.42*ease(dim),
     end:()=>line?line.getPointAt(1).toArray():null,
-    stats:()=>({playing,shield:shield.visible,key:key.visible,ghost:ghost.visible,dark:screen.visible,
+    stats:()=>({playing,shield:shield.visible,key:key.visible,ghost:ghost.visible,scan:entry.visible,gate:gateRing.visible,dark:screen.visible,
       found:[...found].filter(([,[light]])=>light.visible).map(([k])=>k),light:1-.42*ease(dim)}),
     dispose(){soft.dispose();screen.face.material.map.dispose();sign.material.map.dispose()}};
 }

@@ -35,7 +35,7 @@ export type Route = {
   asked: string | null;
 };
 /** `reached` are the devices the scan got to, in the order of the gateway's record. */
-export type Scan = { event: number; from: string; reached: string[] };
+export type Scan = { event: number; last: number; from: string; reached: string[] };
 
 /** The bulb starts switched on. The server counts the requests that switched it. */
 export const bulbOn = (lab: LabState): boolean | null => (lab.boards ? lab.boards.reached.bulb % 2 === 0 : null);
@@ -91,6 +91,10 @@ function fakeKeyOf(event: GatewayEvent, lab: LabState): FakeKey {
   return event.auth === "rejected" ? "refused" : null;
 }
 
+/** The last event the same device sent in the same second. */
+const burstEnd = (e: GatewayEvent, lab: LabState) =>
+  lab.events.findLast((o) => o.src_ip === e.src_ip && Math.abs(Date.parse(o.ts) - Date.parse(e.ts)) <= 1000)?.seq ?? e.seq;
+
 /** The scan that reached this page a moment ago, if a rule recognised one. */
 export function newestScan(lab: LabState, arrivals: Arrival[], now: number): Scan | null {
   const recent = arrivals.filter((a) => now - a.at < LIVE_MS);
@@ -103,7 +107,7 @@ export function newestScan(lab: LabState, arrivals: Arrival[], now: number): Sca
   const from = nodeOf(last.src_ip, lab.home);
   const own = probes.filter((e) => e.src_ip === last.src_ip && e.outcome !== "timeout");
   const reached = [...new Set(own.map((e) => nodeOf(e.dst_ip, lab.home)))].filter((k) => k !== "nobody" && k !== "internet" && k !== from);
-  return reached.length > 1 ? { event: last.seq, from, reached } : null;
+  return reached.length > 1 ? { event: last.seq, last: burstEnd(last, lab), from, reached } : null;
 }
 
 export const DOOR_OPEN_MS = 5000;
@@ -123,12 +127,12 @@ export function doorOpening(lab: LabState, arrivals: Arrival[]): { event: number
   return last && arrival ? { event: last.seq, until: arrival.at + DOOR_OPEN_MS } : null;
 }
 
-/** Where the camera goes in the guided demo. The whole path stays in view wherever it crosses the house. Null leaves it where the visitor put it. */
+/** Where the camera goes in the guided demo. The gateway is always in view, because every signal passes it. Null leaves it where the visitor put it. */
 export function demoPlace({ phase, step }: DemoState): string | null {
   if (phase === "done") return "front";
   if (phase !== "running" && phase !== "pausing") return null;
   // In a pause, `step` is already the next one.
-  return ["home", "front", "decoy_camera", "lock", "front"][phase === "pausing" ? step - 1 : step] ?? null;
+  return ["home", "front", "front", "door", "front"][phase === "pausing" ? step - 1 : step] ?? null;
 }
 
 export type Item = { key: string; name: string; state: string };
