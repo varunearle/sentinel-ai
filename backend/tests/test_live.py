@@ -40,6 +40,8 @@ class Live:
 
     def open(self):
         self.api.__enter__()
+        # Never open the real camera during tests; capture is covered with a fake one.
+        self.app.state.live._webcam._capturer = None
         self.token = self.api.post("/api/session").json()["token"]
         self.headers = {"Authorization": f"Bearer {self.token}"}
         return self
@@ -414,9 +416,9 @@ def test_without_a_login_the_snapshot_is_refused(live):
     assert status == 401
 
 
-def test_the_real_camera_shows_a_test_picture_when_turned_on_here(live):
+def test_without_a_capturer_a_labelled_test_picture_is_shown_never_a_blank(live):
     live.app.state.live.set_camera(True)
-    assert live.state()["live"]["camera"]["status"] == "test"  # no capturer on the test machine
+    assert live.state()["live"]["camera"]["status"] == "test"
     status, ctype, body = snapshot(live, live.base + camera_octet(live))
     assert status == 200 and ctype == "image/svg+xml"
     assert b"not a real camera" in body
@@ -464,31 +466,65 @@ def test_the_camera_control_is_refused_outside_live_mode(make_api):
     assert answer.status_code == 409
 
 
+JPEG = b"\xff\xd8" + b"webcam-frame" * 200 + b"\xff\xd9"
+
+
+class FakeCapturer:
+    """Stands in for imagesnap: delivers a real-looking JPEG until stopped."""
+
+    def __init__(self, data=JPEG):
+        self.data = data
+
+    def capture(self, stop, deliver):
+        while not stop.wait(0.02):
+            if self.data is not None:
+                deliver(self.data)
+
+
 def test_a_fake_capturer_gives_a_live_state_and_real_frame():
-    calls = []
-
-    def builder(tool, path):
-        path.write_bytes(b"\xff\xd8JPEGBYTES\xff\xd9")  # pretend a camera wrote a frame
-        calls.append(tool)
-        return ["true"]
-
-    cam = Webcam(capturer=("true", builder))
+    cam = Webcam(capturer=FakeCapturer())
     try:
         cam.turn(True)
-        for _ in range(50):
+        for _ in range(100):
             if cam.state == "live":
                 break
-            time.sleep(0.05)
+            time.sleep(0.02)
         assert cam.state == "live"
-        assert cam.frame() == b"\xff\xd8JPEGBYTES\xff\xd9"
+        assert cam.frame() == JPEG
     finally:
         cam.turn(False)
     assert cam.state == "off" and cam.frame() is None
 
 
 def test_turning_the_webcam_off_stops_it_and_forgets_the_frame():
-    cam = Webcam(capturer=("true", lambda t, p: (p.write_bytes(b"\xff\xd8x\xff\xd9"), ["true"])[1]))
+    cam = Webcam(capturer=FakeCapturer())
     cam.turn(True)
-    time.sleep(0.3)
+    time.sleep(0.2)
     cam.turn(False)
     assert cam.frame() is None and cam.state == "off"
+
+
+def test_a_half_written_or_tiny_frame_is_never_shown_as_a_picture():
+    from sentinel.webcam import valid_jpeg
+    assert not valid_jpeg(b"\xff\xd8tiny\xff\xd9")  # too small
+    assert not valid_jpeg(b"\xff\xd8" + b"x" * 5000)  # no end marker (still being written)
+    assert valid_jpeg(JPEG)
+    cam = Webcam(capturer=FakeCapturer(data=b"\xff\xd8truncated"))  # never a whole JPEG
+    try:
+        cam.turn(True)
+        time.sleep(0.3)
+        assert cam.state == "test" and cam.frame() is None  # test picture, not a blank
+    finally:
+        cam.turn(False)
+
+
+def test_a_real_jpeg_reaches_the_snapshot_when_the_camera_is_live(live):
+    live.app.state.live._webcam = Webcam(capturer=FakeCapturer())
+    live.app.state.live.set_camera(True)
+    for _ in range(100):
+        if live.state()["live"]["camera"]["status"] == "live":
+            break
+        time.sleep(0.02)
+    assert live.state()["live"]["camera"]["status"] == "live"
+    status, ctype, body = snapshot(live, live.base + camera_octet(live))
+    assert status == 200 and ctype == "image/jpeg" and body == JPEG
