@@ -149,7 +149,14 @@ and Chrome were already installed.
 - The page knows the lock's pairing key, so the lock board's own key check shows how a lock behaves. It is not a security
   boundary. The gateway and the simulated lock on the server decide.
 
-## 3D home (branch v2, not released)
+## v2.0 on the public site
+
+Checked on 22 December 2026 at https://sentinel-ai-eight-psi.vercel.app, at 1366x768 and 390x844, after the backend
+reported version `1dc44802aea5`. The guided demo ran to the end in the 3D home, the door stayed shut for the fake key,
+opened and closed for the owner, and the Hardware tab opened. No page errors. 396 of 396 backend tests and 87 of 87
+browser tests passed on our computer before the release.
+
+## 3D home (released in v2.0)
 
 - Backend tests: 396 of 396 ([output](3d-home/backend-tests.txt)). Browser tests on our computer: 87 of 87, 13 of them
   new ([output](3d-home/browser-tests-local.txt)).
