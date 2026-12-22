@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { LabState } from "@/lib/api";
 import { isRunning, type DemoState } from "@/lib/demo";
 import { labelOf } from "@/lib/describe";
-import { demoPlace, doorOpening, itemsOf, newestRoute, sceneState, type Route } from "@/lib/home3d/input";
+import { demoPlace, doorOpening, itemsOf, newestRoute, newestScan, sceneState, type Route } from "@/lib/home3d/input";
 import { initScene, type Options, type Scene, type View } from "@/lib/home3d/scene";
 import type { Arrival } from "@/lib/useLab";
 
@@ -20,6 +20,7 @@ const VIEWS: [View, string][] = [
 ];
 const PLACES: [string, string][] = [
   ["home", "Whole house"],
+  ["front", "Attack path"],
   ["living", "Living room"],
   ["kitchen", "Kitchen"],
   ["bedroom", "Bedroom"],
@@ -27,7 +28,9 @@ const PLACES: [string, string][] = [
   ["yard", "Front yard"],
 ];
 const PANEL_INK = "#a3eaff";
-const COMPARE_MS = 4000;
+/** First the diverted request is seen in the house, then both cameras. Together about as long as the demo's pause. */
+const COMPARE_AFTER_MS = 2400;
+const COMPARE_MS = 2800;
 
 function drawPanel(canvas: HTMLCanvasElement, [mode, detail]: [string, string]) {
   const pen = canvas.getContext("2d");
@@ -42,7 +45,7 @@ function drawPanel(canvas: HTMLCanvasElement, [mode, detail]: [string, string]) 
   pen.fillText(mode, 4, 40);
 }
 
-function routeInWords({ event, from, to, kind }: Route, lab: LabState): string {
+function routeInWords({ event, from, to, kind, key }: Route, lab: LabState): string {
   const name = (key: string) => {
     const device = lab.home.find((d) => d.key === key);
     return device ? labelOf(device) : key === "internet" ? "the internet" : "Gateway";
@@ -53,7 +56,8 @@ function routeInWords({ event, from, to, kind }: Route, lab: LabState): string {
     diverted: ", diverted by the gateway",
     blocked: ", stopped at the gateway",
   }[kind];
-  return `${name(from)} to ${name(to)}${end} (event ${event})`;
+  const fake = { taken: ", took the fake key", refused: ", fake key refused", stopped: " with the fake key" };
+  return `${name(from)} to ${name(to)}${end}${key ? fake[key] : ""} (event ${event})`;
 }
 
 export default function Home3D({ lab, arrivals, now, live, demo, onFail }: Props) {
@@ -77,6 +81,7 @@ export default function Home3D({ lab, arrivals, now, live, demo, onFail }: Props
   const door = doorOpening(lab, arrivals);
   const items = itemsOf(lab, door !== null && now < door.until);
   const route = newestRoute(lab, arrivals, now);
+  const scan = newestScan(lab, arrivals, now);
   const chosen = items.find((i) => i.key === selected);
 
   const show = (next: View) => {
@@ -149,6 +154,12 @@ export default function Home3D({ lab, arrivals, now, live, demo, onFail }: Props
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeKey]);
 
+  const scanEvent = scan?.event;
+  useEffect(() => {
+    scene.current?.scan(scan);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scanEvent]);
+
   const doorEvent = door?.event;
   useEffect(() => {
     const left = door ? door.until - Date.now() : 0;
@@ -178,8 +189,10 @@ export default function Home3D({ lab, arrivals, now, live, demo, onFail }: Props
   afterCompare.current = () => go(lead ?? "home");
   useEffect(() => {
     if (!diverting || view !== "house") return;
-    show("compare");
-    showing.current = setTimeout(() => afterCompare.current(), COMPARE_MS);
+    showing.current = setTimeout(() => {
+      show("compare");
+      showing.current = setTimeout(() => afterCompare.current(), COMPARE_MS);
+    }, COMPARE_AFTER_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diverting]);
 

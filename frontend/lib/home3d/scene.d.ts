@@ -1,4 +1,4 @@
-import type { Route, SceneState } from "./input";
+import type { Route, Scan, SceneState } from "./input";
 
 export type View = "house" | "camera" | "decoy_camera" | "compare";
 export type Options = { quick: boolean; night: boolean; roof: boolean; showNet: boolean; quality: "auto" | "low" | "high" };
@@ -9,6 +9,7 @@ export type Scene = {
   go(place: string, instant?: boolean): void;
   view(view: View): void;
   traffic(route: Route | null): void;
+  scan(scan: Scan | null): void;
   openDoor(ms: number): void;
   select(key: string): void;
   options(options: Options): void;

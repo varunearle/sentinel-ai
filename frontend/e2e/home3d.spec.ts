@@ -1,7 +1,7 @@
 // The 3D home: what it is given, and how it behaves on the page.
 import { expect, test, type Page } from "@playwright/test";
 import type { GatewayEvent, LabState } from "../lib/api";
-import { DOOR_OPEN_MS, demoPlace, doorOpening, itemsOf, newestRoute, sceneState } from "../lib/home3d/input";
+import { DOOR_OPEN_MS, demoPlace, doorOpening, itemsOf, newestRoute, newestScan, sceneState } from "../lib/home3d/input";
 import { attack, message, noSidewaysScroll, open, serverState, step, wires } from "./helpers";
 
 const TS = "2026-12-22T10:00:00+00:00";
@@ -9,7 +9,7 @@ const IPS: Record<string, string> = { hub: "10.20.0.2", camera: "10.20.0.3", dec
 const lab = (changes: Partial<LabState> = {}) =>
   ({
     home: Object.entries(IPS).map(([key, ip]) => ({ key, label: key, ip, connected: key !== "attacker" })),
-    incidents: [], actions: [], events: [],
+    incidents: [], actions: [], events: [], honeytokens: [],
     boards: { pair: "0123456789ab", reached: { lock: 0, bulb: 0, camera: 0, decoy_camera: 0 }, items: [] },
     ...changes,
   }) as unknown as LabState;
@@ -67,15 +67,49 @@ test.describe("what the 3D home is given", () => {
     expect(words(lab(), true).lock).toBe("Open for the owner");
   });
 
+  test("the fake key is shown only where the record has it", () => {
+    const honeytokens = [{ number: 1, event: 2, uses: [3, 4] }] as LabState["honeytokens"];
+    const key = (e: GatewayEvent) => newestRoute(lab({ events: [e], honeytokens }), arrived, now)!.key;
+    const divert = { decision: "divert", diverted_to: IPS.decoy_camera } as const;
+    expect(key(event(1, "attacker", "camera", divert))).toBeNull();
+    expect(key(event(2, "attacker", "camera", divert))).toBe("taken");
+    expect(key(event(3, "attacker", "lock", { auth: "rejected", token_sha256: "x" }))).toBe("refused");
+    expect(key(event(4, "attacker", "lock", { decision: "block", outcome: "blocked", token_sha256: "x" }))).toBe("stopped");
+    // A wrong key that SENTINEL did not plant is not a fake key.
+    expect(key(event(5, "attacker", "lock", { auth: "rejected", token_sha256: "y" }))).toBeNull();
+    expect(newestRoute(lab({ events: [event(1, "attacker", "camera", divert)] }), arrived, now)!.asked).toBe("camera");
+    expect(newestRoute(lab({ events: [event(1, "attacker", "decoy_camera")] }), arrived, now)!.asked).toBeNull();
+  });
+
+  test("of the requests that arrived together, the one the gateway acted on is drawn", () => {
+    const divert = event(1, "attacker", "camera", { decision: "divert", diverted_to: IPS.decoy_camera });
+    const events = [divert, event(2, "attacker", "lock", { ts: "2026-12-22T10:00:09+00:00", auth: "rejected" })];
+    const incidents = [{ number: 1, score: 50, timeline: [{ rule: "passwords", src_ip: IPS.attacker, ts: events[1].ts, events: [2] }] }] as unknown as LabState["incidents"];
+    const kind = (arrivals: typeof arrived) => newestRoute(lab({ events, incidents }), arrivals, now)!.kind;
+    expect(kind(arrived)).toBe("diverted");
+    expect(kind([{ from: 1, to: 1, at: now - 5000 }, { from: 2, to: 2, at: now - 100 }])).toBe("suspicious");
+  });
+
+  test("a scan reaches only devices that answered, in the recorded order", () => {
+    const probes = [event(1, "attacker", "lock"), event(2, "attacker", "10.20.0.99", { outcome: "timeout" }), event(3, "attacker", "hub"), event(4, "attacker", "bulb", { outcome: "timeout" }), event(5, "attacker", "camera")];
+    const incidents = (rule: string) => [{ number: 1, score: 15, timeline: [{ rule, src_ip: IPS.attacker, ts: TS, events: [1] }] }] as unknown as LabState["incidents"];
+    const scan = (changes: Partial<LabState>, at = arrived) => newestScan(lab({ events: probes, ...changes }), at, now);
+    expect(scan({ incidents: incidents("scanning") })).toEqual({ event: 5, from: "attacker", reached: ["lock", "hub", "camera"] });
+    expect(scan({ incidents: incidents("passwords") })).toBeNull();
+    expect(scan({ incidents: [] })).toBeNull();
+    expect(scan({ incidents: incidents("scanning") }, [])).toBeNull();
+  });
+
   test("the camera follows the demo", () => {
     const at = (phase: string, n: number) => demoPlace({ phase, step: n, message: "" } as Parameters<typeof demoPlace>[0]);
-    expect([0, 1, 2, 3, 4].map((n) => at("running", n))).toEqual(["home", "home", "decoy_camera", "lock", "home"]);
+    expect([0, 1, 2, 3, 4].map((n) => at("running", n))).toEqual(["home", "front", "decoy_camera", "lock", "front"]);
     expect(at("pausing", 3)).toBe("decoy_camera"); // the step that just ran
-    expect([at("done", 4), at("idle", 0), at("failed", 2)]).toEqual(["home", null, null]);
+    expect([at("done", 4), at("idle", 0), at("failed", 2)]).toEqual(["front", null, null]);
   });
 });
 
-type Stats = { frames: number; drawn: string[]; angle: number; mode: string; looping: boolean; end: number[] | null; at: number[]; geometries: number; triangles: number };
+type Effects = { playing: boolean; shield: boolean; key: boolean; ghost: boolean; dark: boolean; found: string[]; light: number };
+type Stats = { effects: Effects; frames: number; drawn: string[]; angle: number; mode: string; looping: boolean; end: number[] | null; at: number[]; geometries: number; triangles: number };
 const canvas = (page: Page) => page.locator(".home3d-canvas canvas");
 const stats = (page: Page) => canvas(page).evaluate((el) => (el as unknown as { stats: () => Stats }).stats());
 const endsAt = (page: Page, key: string) =>
@@ -251,6 +285,43 @@ test.describe("the 3D home on the page", () => {
     expect(await endsAt(page, "gateway")).toBe(true);
     expect((await stats(page)).angle).toBe(0);
     await expect(page.locator(".home3d .caption")).toContainText("stopped at the gateway");
+  });
+
+  test("each effect follows its event, ends, and undoing the block lights the laptop again", async ({ page }) => {
+    await open(page);
+    await open3d(page);
+    const effects = () => stats(page).then((s) => s.effects);
+    const press = async (n: number) => {
+      await step(page, n).click();
+      await expect(step(page, n)).toContainText("Done:");
+    };
+    await press(1);
+    await expect.poll(async () => (await effects()).found.length, { timeout: 15_000 }).toBe(7);
+    expect(await effects()).toMatchObject({ shield: false, key: false, ghost: false, dark: false });
+    await press(2);
+    // The attacker tries the devices in any order, so only step 3 is sure to have a diverted request.
+    await press(3);
+    await expect.poll(async () => (await effects()).ghost, { timeout: 15_000 }).toBe(true);
+    await expect.poll(async () => (await effects()).key, { timeout: 15_000 }).toBe(true);
+    await press(4);
+    await expect.poll(async () => (await effects()).dark, { timeout: 15_000 }).toBe(true);
+    expect((await effects()).shield).toBe(false);
+    await step(page, 4).click();
+    await expect.poll(async () => (await effects()).shield, { timeout: 15_000 }).toBe(true);
+    // Afterwards nothing keeps drawing, and the light is normal again.
+    await expect.poll(async () => { const s = await stats(page); return [s.effects.playing, s.looping, s.effects.light]; }, { timeout: 20_000 }).toEqual([false, false, 1]);
+    await page.getByRole("button", { name: "Undo block" }).first().click();
+    await expect.poll(async () => (await effects()).dark, { timeout: 15_000 }).toBe(false);
+  });
+
+  test("with reduced motion the result is shown without movement", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page);
+    await open3d(page);
+    await attack(page, 4);
+    await step(page, 4).click();
+    await expect.poll(() => stats(page).then((s) => s.effects.shield), { timeout: 15_000 }).toBe(true);
+    expect((await stats(page)).effects).toMatchObject({ playing: false, dark: true, key: false, light: 1 });
   });
 
   test("the door opens for the owner and shuts again, and the guest switches the bulb", async ({ page }) => {

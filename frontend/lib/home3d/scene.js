@@ -1,13 +1,17 @@
 // Camera, views and drawing for the 3D home, written by Anudeep GRS (branch 3d, commit e6cb4fc).
 // Changed here: it reads the input made in input.ts, draws the stops it is given,
-// can open the door, and cleans up completely. It only shows, and decides nothing.
+// can open the door, shows the effects in effects.js, and cleans up completely.
+// It only shows, and decides nothing.
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {makeModel} from './model.js';
+import {makeEffects} from './effects.js';
 
 const V=(...p)=>new T.Vector3(...p);
 const presets={
   home:[[0,.12,1.24],[7.4,16.1,21.8]],
+  // From the attacker's laptop and the decoy to the gateway and the lock.
+  front:[[-.55,.55,3.1],[1.9,8.1,17.4]],
   living:[[-2.42,.64,1.18],[2.4,5.7,6.9]],
   kitchen:[[-2.52,.86,-1.76],[.14,4.25,4.35]],
   bedroom:[[2.99,.76,-1.48],[4.49,4.96,4.24]],
@@ -16,7 +20,7 @@ const presets={
 };
 const lenses=['camera','decoy_camera'];
 const tones={normal:0x32e5a1,suspicious:0xffb537,diverted:0xc28aff,blocked:0xff5854};
-const SWING=700,OPEN=1.35,ROOM=2.2;
+const SWING=700,OPEN=1.35,ROOM=2.2,TRIP=1350;
 export function initScene(container,panelCanvas,onSelect,onFailure){
   const renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:"low-power"});
   const canvas=renderer.domElement;
@@ -40,13 +44,11 @@ export function initScene(container,panelCanvas,onSelect,onFailure){
     container.append(b);markers[key]=b;
   }
   let data,mode="house",selected="",moving=null,quick=false,night=false,roof=false,showNet=true,quality='auto',slow=false,frame=0,dirty=true,width=0,height=0,previous;
-  let drawn=[],stopped=false,door=null,doorTimer=0,angle=0,gone=false;
-  let packet=null,curve=null,frameCount=0,mean=0,rendered=0;
-  // Dots of a fixed size, because a browser draws lines only one pixel wide.
-  const route=new T.Points(new T.BufferGeometry(),new T.PointsMaterial({size:6,sizeAttenuation:false,depthTest:false,transparent:true,opacity:.93}));
-  const dot=new T.Mesh(new T.SphereGeometry(.074,12,10),new T.MeshBasicMaterial({depthTest:false,transparent:true}));
-  route.renderOrder=8;dot.renderOrder=9;
-  scene.add(route,dot);route.visible=dot.visible=false;
+  let drawn=[],playing=false,door=null,doorTimer=0,angle=0,gone=false;
+  let frameCount=0,mean=0,rendered=0;
+  const effects=makeEffects(scene,nodes);
+  const sky=scene.children.find(o=>o.isHemisphereLight),lights=[sky,sun];
+  let daylight=lights.map(l=>l.intensity);
   renderer.shadowMap.type=T.PCFShadowMap;
   renderer.shadowMap.autoUpdate=false;
   const ray=new T.Raycaster(),mouse=new T.Vector2();
@@ -79,7 +81,7 @@ export function initScene(container,panelCanvas,onSelect,onFailure){
     if(!coords)return;
     const target=V(...coords[0]),dest=V(...coords[1]);
     const ratio=Math.max(.2,width/height);
-    if(key==="home")dest.sub(target).multiplyScalar(ratio>1.7?.82:Math.max(.99,1.25/ratio)).add(target);
+    if(key==="home"||key==="front")dest.sub(target).multiplyScalar(ratio>1.7?.82:Math.max(.99,1.25/ratio)).add(target);
     if(instant||quick){
       moving=null;orbit.target.copy(target);camera.position.copy(dest);orbit.update();
     }else moving={at:performance.now(),first:camera.position.clone(),from:orbit.target.clone(),target,dest};
@@ -96,26 +98,26 @@ export function initScene(container,panelCanvas,onSelect,onFailure){
   }
   const observer=new ResizeObserver(resize);
   observer.observe(container);
-  function traffic(e){
-    packet=null;curve=null;drawn=[];route.visible=dot.visible=false;
-    invalidate();
-    if(!e)return;
-    const tone=tones[e.kind];stopped=e.kind==='blocked';dot.scale.setScalar(stopped?1.9:1);
-    const stops=e.stops.filter(key=>nodes[key]);
-    if(stops.length!==e.stops.length)return;
-    const pts=stops.map(key=>nodes[key].position.clone());
-    const path=[];
+  function arc(keys){
+    const pts=keys.map(key=>nodes[key].position.clone()),path=[];
     for(let i=1;i<pts.length;i++){
       const a=pts[i-1],b=pts[i];
       if(a.distanceTo(b)<.02)continue;
       const mid=a.clone().lerp(b,.5);mid.y+=Math.min(2.5,a.distanceTo(b)*.41);
-      path.push(...new T.QuadraticBezierCurve3(a,mid,b).getPoints(25));
+      path.push(...new T.QuadraticBezierCurve3(a,mid,b).getPoints(25).slice(path.length?1:0));
     }
-    if(!path.length)return;
-    curve=path;drawn=stops;
-    route.geometry.dispose();route.geometry=new T.BufferGeometry().setFromPoints(path);route.material.size=6*renderer.getPixelRatio();
-    route.material.color.set(tone);dot.material.color.set(tone);packet=performance.now();invalidate();
+    return path;
   }
+  function traffic(e){
+    drawn=[];effects.play(null);
+    invalidate();
+    if(!e||e.stops.some(key=>!nodes[key]))return;
+    const path=arc(e.stops);
+    if(!path.length)return;
+    drawn=e.stops;
+    effects.play(e,path,tones[e.kind],e.asked&&nodes[e.asked]?arc(['gateway',e.asked]):null);
+  }
+  function scan(e){effects.scan(e&&nodes[e.from]?e:null);invalidate()}
   function markerLayout(){
     const rects=[];
     const keys=Object.keys(markers).sort((a,b)=>Number(b===selected)-Number(a===selected));
@@ -161,32 +163,24 @@ export function initScene(container,panelCanvas,onSelect,onFailure){
       renderer.shadowMap.needsUpdate=true;dirty=true;
     }
     if(moving){
-      const f=Math.min(1,Math.max(0,(now-moving.at)/940)),v=f*f*(3-2*f);
-      camera.position.lerpVectors(moving.first,moving.dest,v);orbit.target.lerpVectors(moving.from,moving.target,v);
+      const f=Math.min(1,Math.max(0,(now-moving.at)/TRIP)),v=f*f*f*(f*(f*6-15)+10);
+      camera.position.lerpVectors(moving.first,moving.dest,v);
+      // Slightly upwards on the way, so a long trip goes over the house and not through it.
+      camera.position.y+=Math.sin(Math.PI*v)*moving.first.distanceTo(moving.dest)*.07;
+      orbit.target.lerpVectors(moving.from,moving.target,v);
       if(f>=1)moving=null;
       dirty=true;
     }
     if(mode==='house')orbit.update();
-    if(!dirty&&!packet&&!moving)return;
+    if(!dirty&&!playing&&!moving)return;
     dirty=false;
-    const drawPath=mode==='house'&&showNet&&!roof&&!!curve;
-    route.visible=drawPath;dot.visible=drawPath&&packet!==null;
-    if(dot.visible&&packet!==null){
-      const t=Math.min(1,Math.max(0,(now-packet)/1450));
-      dot.position.copy(curve[Math.floor(t*(curve.length-1))]);
-      if(t===1||quick){
-        packet=null;
-        // A stopped request stays visible where it was stopped.
-        dot.visible=stopped;if(stopped)dot.position.copy(curve[curve.length-1]);
-      }
-    }else{
-      packet=null;
-      if(drawPath&&stopped){dot.visible=true;dot.position.copy(curve[curve.length-1])}
-    }
+    // While the visitor looks through a camera, an effect waits.
+    playing=mode==='house'&&effects.step(now,quick,camera,showNet&&!roof);
+    lights.forEach((l,i)=>l.intensity=daylight[i]*(mode==='house'?effects.light():1));
     if(mode==="house"){
-      cut(camera.position,roof,false);
+      effects.show();cut(camera.position,roof,false);
       renderer.render(scene,camera);
-    }else feeds();
+    }else{effects.hide();feeds()}
     rendered++;
     markerLayout();
     const interval=now-previous;
@@ -195,7 +189,7 @@ export function initScene(container,panelCanvas,onSelect,onFailure){
       mean+= (interval-mean)/frameCount;
       if(mode==='house'&&quality==='auto'&&!slow&&frameCount>8&&mean>43){slow=true;resize()}
     }
-    if(packet||moving||door||dirty)motion();
+    if(playing||moving||door||dirty)motion();
     // Only frames that follow each other tell how fast this machine is. A pause does not.
     previous=frame?now:undefined;
   }
@@ -203,10 +197,11 @@ export function initScene(container,panelCanvas,onSelect,onFailure){
   // For tests and measurements.
   function stats(){return {draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,frames:rendered,
     meanInterval:mean,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,slow,
-    drawn,angle,mode,looping:frame!==0,at:camera.position.toArray(),end:curve?curve[curve.length-1].toArray():null,
+    drawn,angle,mode,looping:frame!==0,at:camera.position.toArray(),end:drawn.length?effects.end():null,effects:effects.stats(),
     where:key=>nodes[key].position.toArray()}}
+  function relight(){update(data,night);daylight=lights.map(l=>l.intensity)}
   function sync(state){
-    data=state;update(data,night);renderer.shadowMap.needsUpdate=true;invalidate();
+    data=state;effects.block(state.attackerBlocked);relight();renderer.shadowMap.needsUpdate=true;invalidate();
   }
   function turnDoor(to){door={at:performance.now(),from:angle,to};invalidate()}
   // Opens the front door and shuts it again after this time.
@@ -220,17 +215,17 @@ export function initScene(container,panelCanvas,onSelect,onFailure){
   }
   resize();go("home",true);
   canvas.stats=stats;
-  return {sync,go,view,traffic,openDoor,select(k){if(k!==selected){selected=k;invalidate()}},
+  return {sync,go,view,traffic,scan,openDoor,select(k){if(k!==selected){selected=k;invalidate()}},
     options(opts){
       ({quick,night,roof,showNet,quality}=opts);
-      if(data)update(data,night);
+      if(data)relight();
       renderer.shadowMap.needsUpdate=true;resize();
     },
     dispose(){
       gone=true;clearTimeout(doorTimer);observer.disconnect();document.removeEventListener("visibilitychange",invalidate);
       cancelAnimationFrame(frame);orbit.dispose();
       scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()});
-      sun.shadow.dispose();
+      effects.dispose();sun.shadow.dispose();
       // Browsers allow only a few graphics contexts, so give this one back now.
       renderer.dispose();renderer.forceContextLoss();
       canvas.remove();Object.values(markers).forEach(b=>b.remove());frame=0;
