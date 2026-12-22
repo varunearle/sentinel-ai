@@ -157,7 +157,9 @@ const decided = (s: LabState) => ({
 test.describe("on the page", () => {
   test("the owner opens the lock, and it locks again", async ({ page }) => {
     await open(page);
-    await expect(lock(page)).toHaveCount(0);
+    // The lock has its place from the start, and nothing has reached it.
+    await expect(lock(page).locator(".board-says")).toHaveText("Locked.");
+    await expect(count(page, 0)).toHaveText("0");
     await door(page).click();
     await expect(lock(page)).toContainText("Virtual hardware");
     await expect(lock(page)).toContainText("Reached the lock");
@@ -297,7 +299,8 @@ test.describe("on the page", () => {
     const [mine, theirs] = await Promise.all([serverState(page), serverState(other)]);
     expect(mine.boards!.pair).not.toBe(theirs.boards!.pair);
     expect(theirs.boards!.reached.lock).toBe(0);
-    await expect(lock(other)).toHaveCount(0);
+    await expect(count(other, 0)).toHaveText("0");
+    await expect(lock(other).locator(".board-says")).toHaveText("Locked.");
     await other.context().close();
   });
 

@@ -5,6 +5,7 @@ import { isRunning } from "@/lib/demo";
 import { tellStory } from "@/lib/story";
 import { useDemo } from "@/lib/useDemo";
 import { useLab } from "@/lib/useLab";
+import { useHomeView, useWide } from "@/lib/useHomeView";
 import { useNow } from "@/lib/useNow";
 import { ALL_BOARDS } from "@/lib/boards/kinds";
 import { useBoards } from "@/lib/boards/useBoards";
@@ -61,8 +62,11 @@ export function Lab() {
   const now = useNow();
   const [boardsOn, setBoardsOn] = useState(true);
   const [hardwareShown, setHardwareShown] = useState(false);
-  // The lock joins the first screen when a demo starts or somebody tries the door.
-  const lockShown = boardsOn && lab !== null && (demo.phase !== "idle" || doorRequests(lab).any);
+  const wide = useWide();
+  const homeView = useHomeView();
+  // On a wide screen the lock has its place from the start. On a small one it joins when
+  // a demo starts or somebody tries the door.
+  const lockShown = boardsOn && lab !== null && (wide || demo.phase !== "idle" || doorRequests(lab).any);
   const view = useBoards(lab, !boardsOn ? [] : hardwareShown ? ALL_BOARDS : lockShown ? ["lock"] : []);
   const [since] = useState(() => Date.now());
 
@@ -75,7 +79,7 @@ export function Lab() {
 
   return (
     <>
-      <div className={`dash ${lockShown ? "with-lock" : ""}`}>
+      <div className={`dash ${lockShown ? "with-lock" : ""} ${homeView.view === "3d" ? "show-3d" : ""}`}>
         <div className={`story ${live ? story.tone : "old"}`}>
           <p className="say" aria-live="polite">
             <span>{story.happened}</span> <span>{story.did}</span>
@@ -103,20 +107,33 @@ export function Lab() {
             </p>
           )}
         </div>
-        <HomeMap lab={lab} arrivals={arrivals} now={now} live={live} tight={lockShown} demo={demo} />
-        {lockShown && <LockCard lab={lab} view={view} />}
-        <AttackPanel
+        <HomeMap
           lab={lab}
+          arrivals={arrivals}
+          now={now}
+          live={live}
+          tight={false}
           demo={demo}
-          busy={busy}
-          blocked={problem !== null}
-          onStep={tools.attack}
-          onScenario={tools.scenario}
-          onDemo={start}
-          onContinue={resume}
-          onStop={stop}
-          onReset={resetAll}
+          view={homeView.view}
+          failed3d={homeView.failed}
+          onView={homeView.choose}
+          onFail3d={homeView.fail}
         />
+        <div className="side">
+          {lockShown && <LockCard lab={lab} view={view} />}
+          <AttackPanel
+            lab={lab}
+            demo={demo}
+            busy={busy}
+            blocked={problem !== null}
+            onStep={tools.attack}
+            onScenario={tools.scenario}
+            onDemo={start}
+            onContinue={resume}
+            onStop={stop}
+            onReset={resetAll}
+          />
+        </div>
         <ScorePanel lab={lab} />
         <Decisions lab={lab} busy={busy} blocked={problem !== null} now={now} onDecide={tools.decide} />
       </div>

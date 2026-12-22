@@ -81,12 +81,12 @@ export function doorOpening(lab: LabState, arrivals: Arrival[]): { event: number
   return last && arrival ? { event: last.seq, until: arrival.at + DOOR_OPEN_MS } : null;
 }
 
-/** Where the camera goes in the guided demo. Null leaves it where the visitor put it. */
+/** Where the camera goes in the guided demo. The whole house stays in view wherever a path crosses it. Null leaves it where the visitor put it. */
 export function demoPlace({ phase, step }: DemoState): string | null {
-  if (phase === "done") return "gateway";
+  if (phase === "done") return "home";
   if (phase !== "running" && phase !== "pausing") return null;
   // In a pause, `step` is already the next one.
-  return ["home", "camera", "decoy_camera", "lock", "gateway"][phase === "pausing" ? step - 1 : step] ?? null;
+  return ["home", "home", "decoy_camera", "lock", "home"][phase === "pausing" ? step - 1 : step] ?? null;
 }
 
 export type Item = { key: string; name: string; state: string };

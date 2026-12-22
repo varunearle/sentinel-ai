@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { LabState } from "@/lib/api";
 import { clockTime, labelOf } from "@/lib/describe";
 import { flowsFrom, kindOf, lastIncidentTraffic, LIVE_MS, type Flow, type FlowKind } from "@/lib/flows";
@@ -9,12 +9,13 @@ import { lineFor, NARROW, TIGHT, WIDE, type Layout } from "@/lib/mapLayout";
 import type { DemoState } from "@/lib/demo";
 import { stateOf } from "@/lib/nodeState";
 import { inForce, isPending } from "@/lib/story";
+import type { HomeView } from "@/lib/useHomeView";
 import type { Arrival } from "@/lib/useLab";
 import { iconPath } from "./icons";
 
-type Props = { lab: LabState; arrivals: Arrival[]; now: number; live: boolean; tight: boolean; demo: DemoState };
+type Props = { lab: LabState; arrivals: Arrival[]; now: number; live: boolean; tight: boolean; demo: DemoState; view: HomeView; failed3d: boolean; onView: (view: HomeView) => void; onFail3d: () => void };
 
-/** Three.js is large, so nothing of it loads before the visitor asks for 3D. */
+/** Three.js is large, so it loads on its own after the page, and only where 3D is shown. */
 const Home3D = dynamic(() => import("./Home3D").catch(() => ({ default: NotLoaded })), {
   ssr: false,
   loading: () => <p className="home3d-wait">Building the house</p>,
@@ -110,17 +111,8 @@ function withLabels(flows: Flow[]): { flow: Flow; label: string }[] {
   });
 }
 
-export function HomeMap({ lab, arrivals, now, live, tight, demo }: Props) {
-  const [in3d, setIn3d] = useState(false);
-  const [failed3d, setFailed3d] = useState(false);
-  const fail3d = useCallback(() => {
-    setIn3d(false);
-    setFailed3d(true);
-  }, []);
-  const show3d = () => {
-    setFailed3d(false);
-    setIn3d(true);
-  };
+export function HomeMap({ lab, arrivals, now, live, tight, demo, view, failed3d, onView, onFail3d }: Props) {
+  const in3d = view === "3d";
   const narrow = useNarrow();
   const layout = narrow ? NARROW : tight ? TIGHT : WIDE;
   const recent = arrivals.filter((a) => now - a.at < LIVE_MS);
@@ -181,10 +173,10 @@ export function HomeMap({ lab, arrivals, now, live, tight, demo }: Props) {
       <div className="bar">
         <h2 id="map-title">Smart home security map</h2>
         <div className="map-view" role="group" aria-label="Map view">
-          <button type="button" aria-pressed={!in3d} onClick={() => setIn3d(false)}>
+          <button type="button" aria-pressed={!in3d} onClick={() => onView("2d")}>
             2D map
           </button>
-          <button type="button" aria-pressed={in3d} onClick={show3d}>
+          <button type="button" aria-pressed={in3d} onClick={() => onView("3d")}>
             3D home
           </button>
         </div>
@@ -202,7 +194,7 @@ export function HomeMap({ lab, arrivals, now, live, tight, demo }: Props) {
       </div>
       {in3d ? (
         <>
-          <Home3D lab={lab} arrivals={arrivals} now={now} live={live} demo={demo} onFail={fail3d} />
+          <Home3D lab={lab} arrivals={arrivals} now={now} live={live} demo={demo} onFail={onFail3d} />
           <p className="hidden">{spoken}.</p>
         </>
       ) : (

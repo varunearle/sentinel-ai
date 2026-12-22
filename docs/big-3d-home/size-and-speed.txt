@@ -1,0 +1,3 @@
+1366x768 scene 946x564 50.9% 60 frames per second, low power: false
+1440x900 scene 1020x696 54.8% 60 frames per second, low power: false
+1920x1080 scene 1260x876 53.2% 60 frames per second, low power: false

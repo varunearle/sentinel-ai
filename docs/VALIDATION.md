@@ -156,6 +156,19 @@ reported version `1dc44802aea5`. The guided demo ran to the end in the 3D home, 
 opened and closed for the owner, and the Hardware tab opened. No page errors. 396 of 396 backend tests and 87 of 87
 browser tests passed on our computer before the release.
 
+## Bigger 3D home (branch v2.1, not released)
+
+Share of the window covered by the 3D scene, also during the guided demo, and drawing speed while turning the house.
+One Mac with an M4 chip, Chrome without a window ([output](big-3d-home/size-and-speed.txt), pictures in the same folder):
+
+| Window | 3D scene | Share | Speed |
+| --- | --- | --- | --- |
+| 1366x768 | 946x564 | 50.9% | 60 frames per second |
+| 1440x900 | 1020x696 | 54.8% | 60 frames per second |
+| 1920x1080 | 1260x876 | 53.2% | 60 frames per second |
+
+A phone keeps the 2D map first. Slower computers and real phones were not measured.
+
 ## 3D home (released in v2.0)
 
 - Backend tests: 396 of 396 ([output](3d-home/backend-tests.txt)). Browser tests on our computer: 87 of 87, 13 of them

@@ -10,6 +10,7 @@ export default function Privacy() {
       <h2>What we keep</h2>
       <ul>
         <li>A random lab key in your browser&apos;s local storage, so a reload opens the same lab.</li>
+        <li>Your choice of 2D map or 3D home, also in local storage.</li>
         <li>The simulated devices and events in your lab. None of it is about you or your own network.</li>
         <li>Your network address in server memory, used only to limit how many labs and requests one visitor makes.</li>
       </ul>

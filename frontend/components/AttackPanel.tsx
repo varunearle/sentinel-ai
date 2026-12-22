@@ -81,7 +81,7 @@ export function AttackPanel(props: Props) {
         })}
       </ol>
 
-      <h3>Other tests</h3>
+      <h3 className="tests-title">Other tests</h3>
       <div className="tests">
         <button type="button" disabled={off} onClick={() => onScenario("door")}>
           Owner opens the door

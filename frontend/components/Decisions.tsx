@@ -33,7 +33,7 @@ export function Decisions({ lab, busy, blocked, now, onDecide }: Props) {
   const off = busy !== null || blocked;
   return (
     <section
-      className={pending.length > 0 ? "panel decisions waiting-owner" : "panel decisions"}
+      className={`panel decisions ${pending.length > 0 ? "waiting-owner" : active.length === 0 ? "nothing" : ""}`}
       aria-labelledby="decide-title"
     >
       <h2 id="decide-title">{pending.length > 0 ? "Your decision is needed" : "Your controls"}</h2>

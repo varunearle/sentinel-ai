@@ -69,9 +69,9 @@ test.describe("what the 3D home is given", () => {
 
   test("the camera follows the demo", () => {
     const at = (phase: string, n: number) => demoPlace({ phase, step: n, message: "" } as Parameters<typeof demoPlace>[0]);
-    expect([0, 1, 2, 3, 4].map((n) => at("running", n))).toEqual(["home", "camera", "decoy_camera", "lock", "gateway"]);
-    expect(at("pausing", 2)).toBe("camera"); // the step that just ran
-    expect([at("done", 4), at("idle", 0), at("failed", 2)]).toEqual(["gateway", null, null]);
+    expect([0, 1, 2, 3, 4].map((n) => at("running", n))).toEqual(["home", "home", "decoy_camera", "lock", "home"]);
+    expect(at("pausing", 3)).toBe("decoy_camera"); // the step that just ran
+    expect([at("done", 4), at("idle", 0), at("failed", 2)]).toEqual(["home", null, null]);
   });
 });
 
@@ -83,10 +83,14 @@ const endsAt = (page: Page, key: string) =>
     const s = (el as unknown as { stats: () => { end: number[]; where: (key: string) => number[] } }).stats();
     return Math.hypot(...s.end.map((v, i) => v - s.where(k)[i])) < 0.01;
   }, key);
+const drawn3d = async (page: Page) => {
+  await expect.poll(() => stats(page).then((s) => s.frames), { timeout: 20_000 }).toBeGreaterThan(0);
+};
 async function open3d(page: Page) {
   await page.getByRole("button", { name: "3D home" }).click();
-  await expect.poll(() => stats(page).then((s) => s.frames), { timeout: 20_000 }).toBeGreaterThan(0);
+  await drawn3d(page);
 }
+const devices = (page: Page) => page.getByRole("button", { name: "Devices", exact: true });
 const threeFiles = (page: Page) => {
   const big: string[] = [];
   page.on("response", async (r) => {
@@ -99,9 +103,10 @@ test.describe("the 3D home on the page", () => {
   // Drawing 3D without a graphics card is slow, so these do not run beside each other.
   test.describe.configure({ mode: "serial", timeout: 90_000 });
 
-  test("the 2D map comes first, and 3D is not downloaded before the press", async ({ page }) => {
+  test("a phone gets the 2D map first, and 3D is not downloaded before the press", async ({ page }) => {
     const loaded = threeFiles(page);
-    await open(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "default");
     await expect(page.locator(".map > svg")).toBeVisible();
     await page.waitForTimeout(2500);
     expect(loaded).toEqual([]);
@@ -111,6 +116,79 @@ test.describe("the 3D home on the page", () => {
     await page.getByRole("button", { name: "2D map" }).click();
     await expect(page.locator(".map > svg")).toBeVisible();
     await expect(canvas(page)).toHaveCount(0);
+  });
+
+  test("a computer with a graphics card gets 3D first, and the page works before the house is there", async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    await page.route("**/*.js", async (route) => {
+      const response = await route.fetch();
+      const body = await response.text();
+      if (body.includes("WebGLRenderer")) await held;
+      await route.fulfill({ response, body });
+    });
+    await open(page, "default");
+    test.skip(await page.evaluate(() => !document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true })), "no graphics card here");
+    await expect(page.locator(".home3d-wait")).toBeVisible();
+    await step(page, 1).click();
+    await expect(step(page, 1)).toContainText("Done:");
+    release();
+    await drawn3d(page);
+    await page.unrouteAll({ behavior: "wait" });
+    // The visitor's own choice is kept.
+    await page.getByRole("button", { name: "2D map" }).click();
+    await page.reload();
+    await expect(page.locator(".map > svg")).toBeVisible();
+    await expect(page.getByRole("button", { name: "2D map" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  for (const size of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }]) {
+    test(`the house covers at least 45% of ${size.width} by ${size.height} during the whole demo`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await open(page, "3d");
+      await drawn3d(page);
+      const seen: { share: number; bottom: number; clipped: string[]; view: string }[] = [];
+      const look = async () =>
+        seen.push({
+          ...(await page.evaluate(() => {
+            const box = document.querySelector(".home3d-canvas")!.getBoundingClientRect();
+            const parts = [...document.querySelectorAll(".story, .lock-card, .attack, .risk, .decisions:not(.nothing)")];
+            return {
+              share: (box.width * box.height) / (innerWidth * innerHeight),
+              bottom: document.querySelector("[role=tablist]")!.getBoundingClientRect().bottom,
+              clipped: parts.filter((e) => e.scrollHeight > e.clientHeight + 1).map((e) => e.className),
+            };
+          })),
+          view: (await stats(page)).mode,
+        });
+      await look();
+      await page.getByRole("button", { name: "Run guided demo" }).click();
+      await expect.poll(async () => (await look(), message(page).innerText()), { timeout: 60_000 }).toContain("All four steps ran");
+      await look();
+      expect(Math.min(...seen.map((s) => s.share))).toBeGreaterThanOrEqual(0.45);
+      expect(Math.max(...seen.map((s) => s.bottom))).toBeLessThanOrEqual(size.height);
+      expect(seen.flatMap((s) => s.clipped)).toEqual([]);
+      // Compare opened by itself at the diversion, and closed again.
+      const views = seen.map((s) => s.view);
+      expect(views).toContain("compare");
+      expect(views.at(-1)).toBe("house");
+    });
+  }
+
+  test("a decision stays in sight, also with the device list open and in full screen", async ({ page }) => {
+    await open(page, "3d");
+    await drawn3d(page);
+    await page.getByRole("button", { name: "Infected owner's phone" }).click();
+    const approve = page.getByRole("button", { name: "Approve" }).first();
+    await expect(approve).toBeInViewport({ ratio: 1 });
+    await devices(page).click();
+    await expect(approve).toBeInViewport({ ratio: 1 });
+    await approve.click({ trial: true }); // nothing lies on it
+    await page.getByRole("button", { name: "Full screen", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Leave full screen" })).toBeVisible();
+    for (const part of [".lock-card", ".risk", ".decisions"]) await expect(page.locator(part)).toBeInViewport({ ratio: 1 });
+    await approve.click();
+    await expect(page.locator(".decisions")).toContainText("Undo");
   });
 
   test("paths, fake key and block in the house, and Compare during the diversion", async ({ page }) => {
@@ -126,6 +204,7 @@ test.describe("the 3D home on the page", () => {
     await page.getByRole("button", { name: "House", exact: true }).click();
     await step(page, 4).click();
     await expect(step(page, 4)).toContainText("Done:");
+    await devices(page).click();
     const list = page.getByRole("list", { name: "Devices in the 3D home" });
     await expect(list.getByRole("button", { name: /Attacker's laptop/ })).toContainText("Blocked");
     await page.waitForTimeout(1000);
@@ -140,6 +219,7 @@ test.describe("the 3D home on the page", () => {
   test("the door opens for the owner and shuts again, and the guest switches the bulb", async ({ page }) => {
     await open(page);
     await open3d(page);
+    await devices(page).click();
     const lock = page.locator(".home3d-list").getByRole("button", { name: /Smart lock/ });
     const bulb = page.locator(".home3d-list").getByRole("button", { name: /Smart bulb/ });
     await expect(lock).toContainText("Locked");
@@ -159,6 +239,8 @@ test.describe("the 3D home on the page", () => {
     await open(page);
     await open3d(page);
     const before = (await stats(page)).at;
+    await devices(page).focus();
+    await page.keyboard.press("Enter");
     const speaker = page.locator(".home3d-list").getByRole("button", { name: /Smart speaker/ });
     await speaker.focus();
     await page.keyboard.press("Enter");
@@ -232,7 +314,7 @@ test.describe("the 3D home on the page", () => {
           return message(page).innerText();
         }, { timeout: 60_000 })
         .toContain("All four steps ran");
-      expect(seen.size).toBeGreaterThan(4);
+      expect(seen.size).toBeGreaterThan(3);
       expect((await stats(page)).angle).toBe(0);
       expect(await noSidewaysScroll(page)).toBe(true);
     }

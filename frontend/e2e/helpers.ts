@@ -8,7 +8,9 @@ export const decisions = (page: Page) => page.locator(".decisions");
 export const message = (page: Page) => page.locator(".demo-message");
 export const wires = (page: Page, kind: string) => page.locator(`.map > svg .wire.${kind}`);
 
-export async function open(page: Page) {
+/** Opens the page with the 2D map. home3d.spec.ts covers the 3D home that computers get first. */
+export async function open(page: Page, view: "2d" | "3d" | "default" = "2d") {
+  if (view !== "default") await page.addInitScript((v) => localStorage.setItem("sentinel-view", v), view);
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Run guided demo" })).toBeEnabled({ timeout: 90_000 });
 }

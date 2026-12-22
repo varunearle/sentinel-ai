@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { LabState } from "@/lib/api";
-import type { DemoState } from "@/lib/demo";
+import { isRunning, type DemoState } from "@/lib/demo";
 import { labelOf } from "@/lib/describe";
 import { demoPlace, doorOpening, itemsOf, newestRoute, sceneState, type Route } from "@/lib/home3d/input";
 import { initScene, type Options, type Scene, type View } from "@/lib/home3d/scene";
@@ -27,6 +27,7 @@ const PLACES: [string, string][] = [
   ["yard", "Front yard"],
 ];
 const PANEL_INK = "#a3eaff";
+const COMPARE_MS = 4000;
 
 function drawPanel(canvas: HTMLCanvasElement, [mode, detail]: [string, string]) {
   const pen = canvas.getContext("2d");
@@ -67,6 +68,10 @@ export default function Home3D({ lab, arrivals, now, live, demo, onFail }: Props
   const [roof, setRoof] = useState(false);
   const [quick, setQuick] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [tall, setTall] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const [full, setFull] = useState(false);
+  /** Set while Compare is open because the demo opened it, not the visitor. */
+  const showing = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const state = sceneState(lab);
   const door = doorOpening(lab, arrivals);
@@ -75,6 +80,8 @@ export default function Home3D({ lab, arrivals, now, live, demo, onFail }: Props
   const chosen = items.find((i) => i.key === selected);
 
   const show = (next: View) => {
+    if (showing.current) clearTimeout(showing.current);
+    showing.current = null;
     setView(next);
     scene.current?.view(next);
   };
@@ -149,6 +156,15 @@ export default function Home3D({ lab, arrivals, now, live, demo, onFail }: Props
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doorEvent]);
 
+  useEffect(() => {
+    const update = () => setFull(document.fullscreenElement !== null);
+    document.addEventListener("fullscreenchange", update);
+    return () => {
+      document.removeEventListener("fullscreenchange", update);
+      if (showing.current) clearTimeout(showing.current);
+    };
+  }, []);
+
   // The demo leads the camera, unless the visitor is looking through a home camera.
   const lead = demoPlace(demo);
   useEffect(() => {
@@ -156,11 +172,22 @@ export default function Home3D({ lab, arrivals, now, live, demo, onFail }: Props
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lead]);
 
+  // When the demo reaches the diversion, both cameras are shown for a moment.
+  const diverting = state.mode === "DIVERT" && isRunning(demo);
+  const afterCompare = useRef(() => {});
+  afterCompare.current = () => go(lead ?? "home");
+  useEffect(() => {
+    if (!diverting || view !== "house") return;
+    show("compare");
+    showing.current = setTimeout(() => afterCompare.current(), COMPARE_MS);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [diverting]);
+
   const feeds = view === "compare" ? (["camera", "decoy_camera"] as const) : view === "house" ? [] : [view];
   const offerCompare = state.mode === "DIVERT" && view !== "compare";
 
   return (
-    <div className="home3d" ref={holder}>
+    <div className={`home3d ${view === "house" ? "" : "feeds"}`} ref={holder}>
       <div className="home3d-bar">
         <div role="group" aria-label="Views">
           {VIEWS.map(([id, label]) => (
@@ -184,12 +211,18 @@ export default function Home3D({ lab, arrivals, now, live, demo, onFail }: Props
           <button type="button" aria-pressed={roof} onClick={() => setRoof(!roof)}>
             Roof
           </button>
+          <button type="button" aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}>
+            Devices
+          </button>
           {document.fullscreenEnabled && (
+            // The whole first screen, so the lock, the score and the decisions stay in sight.
             <button
               type="button"
-              onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : holder.current?.requestFullscreen())}
+              onClick={() =>
+                void (full ? document.exitFullscreen() : holder.current?.closest(".dash")?.requestFullscreen())
+              }
             >
-              Full screen
+              {full ? "Leave full screen" : "Full screen"}
             </button>
           )}
         </div>
@@ -214,7 +247,7 @@ export default function Home3D({ lab, arrivals, now, live, demo, onFail }: Props
             </button>
           )}
         </div>
-        <ul className="home3d-list" aria-label="Devices in the 3D home">
+        {listOpen && <ul className="home3d-list" aria-label="Devices in the 3D home">
           {items.map(({ key, name, state: words }) => (
             <li key={key}>
               <button type="button" aria-pressed={key === selected} onClick={() => pick(key)}>
@@ -222,7 +255,7 @@ export default function Home3D({ lab, arrivals, now, live, demo, onFail }: Props
               </button>
             </li>
           ))}
-        </ul>
+        </ul>}
       </div>
       <p className="caption">
         {!live

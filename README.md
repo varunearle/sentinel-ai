@@ -119,7 +119,8 @@ Status reads are not counted. To compile the sketches again, run `firmware/build
 
 ## 3D home
 
-The map card has a "3D home" button. The house, its rooms and its camera views were designed and written by
+Computers with a graphics card open the 3D home first. Phones open the 2D map, and one press changes between them.
+The house, its rooms and its camera views were designed and written by
 **Anudeep GRS** (branch `3d`), and look the same here. All of it is drawn in code with
 [Three.js](https://threejs.org/) 0.187.0 (MIT licence). No outside models or photos are used.
 
@@ -127,7 +128,8 @@ The map card has a "3D home" button. The house, its rooms and its camera views w
 - A path is drawn only for a recorded gateway event. A blocked one ends at the gateway, a diverted one at the decoy.
 - The front door opens only for the owner's accepted login.
 - Both camera views are simulated.
-- Nothing of it is downloaded before the button is pressed. Without WebGL the 2D map stays.
+- The page works before the house has loaded. On a phone nothing of it is downloaded before the press. Without WebGL
+  the 2D map stays.
 
 ## How the defence decides
 

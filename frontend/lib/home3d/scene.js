@@ -16,7 +16,7 @@ const presets={
 };
 const lenses=['camera','decoy_camera'];
 const tones={normal:0x32e5a1,suspicious:0xffb537,diverted:0xc28aff,blocked:0xff5854};
-const SWING=700,OPEN=1.35;
+const SWING=700,OPEN=1.35,ROOM=2.2;
 export function initScene(container,panelCanvas,onSelect,onFailure){
   const renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:"low-power"});
   const canvas=renderer.domElement;
@@ -43,7 +43,7 @@ export function initScene(container,panelCanvas,onSelect,onFailure){
   let drawn=[],stopped=false,door=null,doorTimer=0,angle=0,gone=false;
   let packet=null,curve=null,frameCount=0,mean=0,rendered=0;
   // Dots of a fixed size, because a browser draws lines only one pixel wide.
-  const route=new T.Points(new T.BufferGeometry(),new T.PointsMaterial({size:4,sizeAttenuation:false,depthTest:false,transparent:true,opacity:.93}));
+  const route=new T.Points(new T.BufferGeometry(),new T.PointsMaterial({size:6,sizeAttenuation:false,depthTest:false,transparent:true,opacity:.93}));
   const dot=new T.Mesh(new T.SphereGeometry(.074,12,10),new T.MeshBasicMaterial({depthTest:false,transparent:true}));
   route.renderOrder=8;dot.renderOrder=9;
   scene.add(route,dot);route.visible=dot.visible=false;
@@ -72,8 +72,9 @@ export function initScene(container,panelCanvas,onSelect,onFailure){
       if(key==='camera'||key==='decoy_camera')t.y-=.14;
       const offsets={lock:[.59,.82,1.87],camera:[1.29,.14,-1.54],bulb:[1.57,1,1.7],
         speaker:[1,1.25,1],attacker:[1.8,1.6,2.2],gateway:[-1.54,1.33,.64],panel:[-.86,.94,.44],hub:[-1.35,1.16,.8],
-        owner_phone:[.62,1,.66],guest_phone:[.73,.8,.59],decoy_camera:[.49,.58,1.65]};
-      coords=[t.toArray(),t.clone().add(V(...offsets[key])).toArray()];
+        owner_phone:[.62,1,.66],guest_phone:[.73,.8,.59],decoy_camera:[.95,1.15,2.75]};
+      // Far enough away to show the room around the device.
+      coords=[t.toArray(),t.clone().add(V(...offsets[key]).multiplyScalar(ROOM)).toArray()];
     }
     if(!coords)return;
     const target=V(...coords[0]),dest=V(...coords[1]);
@@ -112,7 +113,7 @@ export function initScene(container,panelCanvas,onSelect,onFailure){
     }
     if(!path.length)return;
     curve=path;drawn=stops;
-    route.geometry.dispose();route.geometry=new T.BufferGeometry().setFromPoints(path);route.material.size=4*renderer.getPixelRatio();
+    route.geometry.dispose();route.geometry=new T.BufferGeometry().setFromPoints(path);route.material.size=6*renderer.getPixelRatio();
     route.material.color.set(tone);dot.material.color.set(tone);packet=performance.now();invalidate();
   }
   function markerLayout(){

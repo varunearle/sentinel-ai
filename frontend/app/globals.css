@@ -259,7 +259,7 @@ button.text { min-height: 26px; padding: 0 8px; }
 .home3d-bar > div { display: flex; flex-wrap: wrap; gap: 4px; }
 .home3d-bar button, .home3d-bar select { font: inherit; font-size: 14px; min-height: 30px; padding: 2px 8px; border: 1px solid #98a49d; border-radius: 4px; }
 .home3d-bar select { background: var(--panel); color: var(--ink); }
-.home3d-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 158px; gap: 8px; }
+.home3d-main { flex: 1; min-height: 0; display: grid; gap: 8px; }
 .home3d-scene { position: relative; min-height: 200px; overflow: hidden; background: #27333b; border-radius: 4px; isolation: isolate; }
 .home3d-canvas { position: absolute; inset: 0; }
 .home3d-canvas canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
@@ -278,7 +278,6 @@ button.text { min-height: 26px; padding: 0 8px; }
 .home3d-list button { display: block; width: 100%; min-height: 0; padding: 2px 6px; text-align: left; line-height: 1.2; border-color: transparent; font-size: 13px; font-weight: 700; }
 .home3d-list small { display: block; font-size: 12px; font-weight: 400; color: var(--soft); }
 .home3d-list [aria-pressed="true"] small { color: #fff; }
-.home3d:fullscreen { padding: 12px; }
 
 /* Virtual hardware. The lock takes its place between the map and the controls. */
 .lock-card { grid-area: lock; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 10px 14px; min-width: 0; overflow: hidden; }
@@ -309,13 +308,69 @@ button.text { min-height: 26px; padding: 0 8px; }
 .door { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 12px; }
 .door p { margin: 0; }
 .door button:not(.link) { flex: none; }
+.side { display: contents; }
 @media (min-width: 1101px) {
-  .dash.with-lock { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) 246px 372px;
-    grid-template-areas: "story story story story" "map map lock attack" "risk decide decide attack"; }
-  /* The demo's longest message takes a third line. Every control still has to fit. */
-  .with-lock .steps { gap: 4px; margin-bottom: 6px; }
-  .with-lock .tests { gap: 4px 6px; margin-top: 4px; }
-  .with-lock .tests button { min-height: 34px; padding: 4px 10px; }
+  /* The lock and the controls keep one column, so the map never changes its size. */
+  .dash { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) 380px; grid-template-areas: "story story story" "map map side" "risk decide side"; padding-top: 8px; gap: 8px; }
+  .story { min-height: 88px; padding: 5px 14px; }
+  .say { font-size: 20px; }
+  .side { grid-area: side; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .side .attack { flex: 1; min-height: 0; padding: 8px 14px; }
+  .attack h2, .tests-title { position: absolute; clip-path: inset(50%); }
+  .demo { margin-top: 0; }
+  .demo-message { font-size: 14px; min-height: 36px; margin: 4px 0; }
+  .steps { grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 6px; }
+  .step { min-height: 42px; padding: 2px 8px; gap: 8px; grid-template-columns: 24px 1fr; }
+  .step strong { font-size: 14px; }
+  .step .no { width: 24px; height: 24px; }
+  .step .result { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tests { gap: 5px; margin-top: 0; }
+  .tests button { min-height: 28px; padding: 2px 6px; font-size: 12.5px; }
+
+  .lock-card { flex: none; padding: 8px 14px; position: relative; }
+  .lock-card .virtual { position: absolute; top: 9px; right: 14px; margin: 0; }
+  .lock-card .parts { grid-template-columns: 142px 48px 54px; min-height: 226px; margin-top: 4px; justify-content: start; }
+  .lock-card .servo { width: 142px; height: 101px; }
+  .lock-card .servo > * { zoom: 0.83; }
+  .lock-card .lcd { width: 270px; height: 120px; }
+  .lock-card .lcd > * { zoom: 0.85; }
+  .lock-card .board-says { margin: 0; }
+  .lock-card .door-count { position: absolute; top: 36px; right: 14px; width: 82px; margin: 0; font-size: 12.5px; line-height: 1.2; }
+  .door-count div { display: block; }
+  .door-count dd { font-size: 17px; margin-bottom: 4px; }
+
+  /* In 3D the house fills its card, and everything else lies on it. */
+  .dash.show-3d { grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) 380px; grid-template-areas: "story story" "map side"; }
+  .map.in-3d { position: relative; padding: 0; border: 0; overflow: hidden; background: #27333b; }
+  .in-3d h2 { position: absolute; clip-path: inset(50%); }
+  .in-3d .map-view { position: absolute; z-index: 3; top: 10px; left: 10px; }
+  .in-3d .home3d-bar { position: absolute; z-index: 2; top: 10px; left: 172px; right: 10px; margin: 0; }
+  .in-3d .map-view button, .in-3d .home3d-bar button, .in-3d .home3d-bar select { min-height: 32px; }
+  .map.in-3d .legend { position: absolute; z-index: 2; top: 50px; left: 10px; display: block; padding: 5px 10px; background: #18222ad9; font-size: 13px; }
+  .in-3d .legend li { min-height: 20px; }
+  .map.in-3d:has(.feeds) .legend { display: none; }
+  .in-3d .home3d { margin: 0; background: none; }
+  .in-3d .home3d-main { display: block; position: relative; }
+  .in-3d .home3d-scene { position: absolute; inset: 0; border-radius: 0; }
+  .in-3d .home3d-wait { display: grid; place-items: center; color: #fff; }
+  .in-3d .home3d-list { position: absolute; z-index: 2; top: 50px; right: 10px; width: 190px; max-height: calc(100% - 60px); background: var(--panel); border-radius: 4px; padding: 4px; }
+  .in-3d .offer { top: 50px; }
+  .in-3d .home3d:has(.home3d-list) .offer { right: 210px; }
+  .in-3d .feed-names > div { place-items: start center; padding-top: 52px; }
+  .in-3d .caption { position: absolute; z-index: 2; left: 252px; bottom: 10px; max-width: calc(100% - 262px); margin: 0; padding: 4px 10px; border-radius: 4px; background: #18222ad9; color: #fff; }
+  .show-3d:has(.decisions:not(.nothing)) .caption { max-width: calc(100% - 262px - 402px); }
+  /* No room for it between the score, the decision and the open list. */
+  .show-3d:has(.decisions:not(.nothing)):has(.home3d-list) .caption { display: none; }
+  .show-3d .risk, .show-3d .decisions { grid-area: map; z-index: 3; align-self: end; margin: 10px; min-height: 0; max-height: none; padding: 7px 12px; }
+  .show-3d .risk { justify-self: start; width: 232px; }
+  .show-3d .risk .muted, .show-3d .risk .device-check { display: none; }
+  .show-3d .value strong { font-size: 28px; }
+  .show-3d .gauge { margin: 4px 0 20px; }
+  .show-3d .decisions { justify-self: end; width: 392px; max-height: calc(100% - 120px); }
+  .show-3d .decisions.waiting-owner { padding: 7px 10px; }
+  .show-3d .decisions.nothing { position: absolute; clip-path: inset(50%); }
+  .show-3d:has(.home3d-list) .decisions { margin-right: 210px; }
+  .dash:fullscreen { height: 100vh; padding: 10px; background: var(--paper); }
 }
 
 .tabs { margin-top: 10px; scroll-margin-top: 8px; }
@@ -375,12 +430,11 @@ dialog.words dt { color: var(--ink); font-weight: 700; }
   .dash { grid-template-columns: minmax(0, 1fr); grid-template-areas: "story" "decide" "attack" "map" "risk"; }
   .dash.with-lock { grid-template-areas: "story" "decide" "lock" "attack" "map" "risk"; }
   .decisions li { flex-wrap: wrap; }
-  .home3d-main { grid-template-columns: minmax(0, 1fr); }
   .home3d-scene { height: 340px; }
   .home3d-list { display: grid; grid-template-columns: 1fr 1fr; }
   .home3d-list button, .home3d-bar button, .home3d-bar select, .map-view button { min-height: 44px; }
   .marker { min-height: 0; }
-  .home3d:fullscreen .home3d-scene { height: auto; }
+  .dash:fullscreen { overflow-y: auto; }
   button { min-height: 44px; }
   button.link { min-height: 28px; min-width: 32px; }
   .tabpanel { padding: 12px; }
