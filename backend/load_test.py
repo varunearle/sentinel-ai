@@ -141,10 +141,13 @@ async def misbehave(http: httpx.AsyncClient, log: Log, seconds: float) -> None:
         await open_lab(visitor)
     except RuntimeError:
         return
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        await visitor.call("GET", "/api/state?after=100000", "misbehaving visitor")
+    sent = []
+    for _ in range(int(seconds * 10)):  # does not wait for answers
+        sent.append(
+            asyncio.create_task(visitor.call("GET", "/api/state?after=100000", "misbehaving visitor"))
+        )
         await asyncio.sleep(0.1)
+    await asyncio.gather(*sent)
     await visitor.call("DELETE", "/api/session", "misbehaving visitor")
 
 

@@ -1,0 +1,73 @@
+{
+ "started_at": "2026-12-22T10:52:56.124776+00:00",
+ "seconds": 60.3,
+ "target": "https://sentinel-ai-api-mjys.onrender.com",
+ "server_version": "78f48ed3d5eb",
+ "source_type": "controlled_simulation",
+ "visitors": 40,
+ "network_addresses": 1,
+ "labs_opened": 40,
+ "visits_completed": 40,
+ "isolation_checks_passed": 40,
+ "problems": {},
+ "statuses": {
+  "201": 40,
+  "200": 678,
+  "404": 40,
+  "204": 40
+ },
+ "server_errors": 0,
+ "connection_failures": {},
+ "refused": {},
+ "response_times": {
+  "new lab": {
+   "count": 40,
+   "median_ms": 4549.8,
+   "p95_ms": 6660.3,
+   "max_ms": 6661.6
+  },
+  "attack step": {
+   "count": 200,
+   "median_ms": 3719.1,
+   "p95_ms": 6027.4,
+   "max_ms": 9356.1
+  },
+  "poll": {
+   "count": 358,
+   "median_ms": 3139.3,
+   "p95_ms": 6338.5,
+   "max_ms": 9046.2
+  },
+  "reset": {
+   "count": 40,
+   "median_ms": 4591.4,
+   "p95_ms": 6953.3,
+   "max_ms": 6967.5
+  },
+  "scenario": {
+   "count": 40,
+   "median_ms": 3826.6,
+   "p95_ms": 7402.6,
+   "max_ms": 8967.5
+  },
+  "neighbour": {
+   "count": 40,
+   "median_ms": 801.9,
+   "p95_ms": 848.7,
+   "max_ms": 850.7
+  },
+  "decision": {
+   "count": 40,
+   "median_ms": 1929.0,
+   "p95_ms": 2036.2,
+   "max_ms": 2052.0
+  },
+  "delete": {
+   "count": 40,
+   "median_ms": 109.3,
+   "p95_ms": 230.8,
+   "max_ms": 250.8
+  }
+ },
+ "misbehaving_visitor": null
+}

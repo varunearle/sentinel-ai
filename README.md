@@ -1,149 +1,272 @@
 # SENTINEL AI
 
-A simulated smart home that finds its weak devices and catches attackers with a decoy camera. Built for PS-CYBER-01.
+SENTINEL AI protects a smart home with deception. It finds weak devices, watches the traffic between them, sends
+attackers to a fake camera, and blocks them when they use a fake key they stole there.
 
-**Everything here is a controlled simulation.** Devices, firmware versions and passwords are invented. Nothing
-connects to a real device.
+Built for the hackathon problem **PS-CYBER-01: Agentic AI for Securing Home IoT Devices Using Deception and Autonomous
+Defence**.
 
-## What works now (Checkpoints 1 to 4)
+- Live dashboard: https://sentinel-ai-eight-psi.vercel.app
+- Measured results: https://sentinel-ai-eight-psi.vercel.app/results
+- Backend: https://sentinel-ai-api-mjys.onrender.com/api/health
 
-- **Simulated home:** camera, lock, bulb, speaker, hub, owner's phone, and a guest phone that can join.
-- **Gateway:** the only path between devices. It stamps the real source address and records every request in SQLite.
-- **Discovery:** pings 61 addresses, tries 5 ports and identifies devices from their answers. The scanner code never
-  imports the device definitions, and a test enforces that. Addresses are random in each lab.
-- **Vulnerability checks:** factory password, missing login, plain-text service and old firmware. Each has evidence
-  linked to stored events, a fix and an OWASP IoT Top 10 (2018) category.
-- **Separate labs:** one per visitor, with reset, expiry, session limits and rate limits.
-- **Decoy camera:** answers like the real camera and holds nothing real. The owner's page labels it. Its answers do not.
-- **Honeytoken:** a made-up lock token, new each time the decoy's backup file is opened. It opens nothing. The server
-  keeps its hash, who took it, when, and each use. The page shows only its last
-  four characters.
-- **Attacker:** four fixed steps through the gateway: scan, try default passwords, open files, use the token.
-  The attacker code cannot import the home or the decoy, and a test enforces that.
-- **Detection:** six rules, each linked to stored events. Everything one source does becomes one incident with a
-  timeline. If a second device uses a stolen token, both belong to the same incident.
-- **False alarm test:** a guest uses the bulb and mistypes a password twice, which scores 10 of 100.
+> **This is a controlled simulation.** The home, its devices, firmware versions, passwords and attacks are made up and
+> run inside one server process. SENTINEL AI has not been connected to real cameras, locks or routers. The detection
+> rules, the gateway decisions, the blocking and the audit log are real code that acts on that simulated traffic.
 
-- **Automatic defence:** fixed rules divert or block at the gateway, before a request reaches a device.
-- **Approval:** the owner's devices are never diverted or blocked without the owner's Approve.
-- **Check after every action:** SENTINEL sends a test request through the same gateway. The page says "confirmed" only
-  if that request ended as expected.
-- **Undo, expiry and audit log:** ending a block brings back what was in force before. Old evidence cannot trigger the
-  same response again.
-- **Investigator:** a report for each incident, written by Claude if a key is set and by fixed rules if not. The page
-  says which.
+## The problem
 
-- **Dashboard:** live map with the gateway in the middle, one sentence on what happened, risk score, and the owner's
-  Undo, Approve and Reject on the first screen. Every line on the map is a stored event.
-- **Guided demo:** runs the four real attack steps on the server with pauses. A step counts as done only when the
-  server's answer shows its result. It can be stopped, continued and reset.
-- **Results page:** calculated from the recorded runs of `backend/benchmark.py`. What was not measured says so.
+Home cameras, locks and speakers are often sold with weak passwords and rarely get updates. The owner cannot see what
+they do on the network, and nobody watches it for them. When one device is taken over, it can reach all the others.
+The problem statement asks for a system that can discover devices, watch them, find weaknesses, detect attacks, respond
+in real time, use deception, and show it all in one place.
+
+## What it does
+
+| Needed | How SENTINEL AI does it |
+| --- | --- |
+| Discover devices | Pings 61 addresses, tries 5 ports, and identifies devices from their answers |
+| Find weaknesses | Factory password, missing login, unencrypted service, old firmware. Runs by itself in each new home |
+| Watch behaviour | Every request passes one gateway, which records it |
+| Detect attacks | Six rules, each linked to stored events, joined into one incident per attacker |
+| Use deception | A decoy camera, and fake lock keys (honeytokens) that are new every time |
+| Respond | Alerts, diverts or blocks by fixed rules, then sends a test request to check that it worked |
+| Keep the owner in charge | The owner's devices are never blocked without approval. Every action can be undone |
+| Explain | A written investigation for each incident, by an AI or by fixed rules. The page says which |
+
+Each visitor gets a separate lab with random addresses.
+
+## The attack, step by step
+
+1. **Scan.** An unknown device looks for devices in the home. The score rises.
+2. **Password.** It tries factory passwords on the cameras. One of them is the decoy. From a score of 50, requests to
+   the real camera are **diverted**: the decoy answers and the real camera never sees them.
+3. **Files.** The attacker opens a backup file on the decoy and takes a fake lock key.
+4. **Key.** The attacker uses the fake key on the smart lock. Nobody else could have it, so this is certain proof. The
+   gateway blocks the device for 15 minutes.
+5. **Check.** SENTINEL sends its own test request through the same gateway. Only then does the page say "confirmed".
+6. **Try again.** In the guided demo the attacker tries once more, and the gateway stops it.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  visitor([Visitor's browser])
+  subgraph vercel[Vercel]
+    web[Dashboard<br/>Next.js]
+  end
+  subgraph render[Render: one Python process]
+    api[Backend API<br/>FastAPI, lab keys, rate limits]
+    subgraph lab[One separate lab per visitor, simulated]
+      attacker[Scripted attacker]
+      devices[Simulated devices<br/>camera, lock, bulb, speaker, hub, phones]
+      gateway{{Gateway<br/>allow, divert or block}}
+      decoy[Deception engine<br/>decoy camera]
+      tokens[Honeytoken records<br/>who took it, who used it]
+    end
+    scanner[Discovery and<br/>weakness checks]
+    detect[Detection and correlation<br/>six rules, one incident per source]
+    policy[Policy engine<br/>fixed rules, approval, undo, check]
+    investigator[Investigation desk<br/>checks every report]
+    rules[Rule-based investigator<br/>fallback]
+    store[(Audit log and events<br/>SQLite)]
+  end
+  ai[[AI provider, optional<br/>Anthropic or Google Gemini]]
+
+  visitor --> web -->|HTTPS| api --> lab
+  attacker --> gateway
+  devices <--> gateway
+  scanner --> gateway
+  gateway -->|diverted| decoy
+  decoy --> tokens
+  gateway --> detect
+  tokens --> detect
+  detect --> policy
+  policy -->|enforce and test| gateway
+  gateway --> store
+  detect --> store
+  policy --> store
+  store -->|read only| investigator
+  investigator <-->|recorded facts, report| ai
+  investigator --> rules
+  investigator -.->|recommendation, compared only| policy
+```
+
+The AI has no path to the gateway. It can only read recorded facts and write a report. The policy engine decides by
+fixed rules, whatever the report says.
+
+**Stack:** Python 3.14, FastAPI, SQLAlchemy and SQLite on Render. Next.js 16, React 19 and TypeScript on Vercel. Tests
+use pytest and Playwright.
 
 ## How the defence decides
 
-| Score | Unknown source | Household device |
+| Score | Unknown device | Household device |
 | --- | --- | --- |
-| under 25 | monitor | monitor |
+| under 25 | watch | watch |
 | 25 to 49 | alert | alert |
-| 50 to 79 | divert: the decoy answers in place of the real camera | ask the owner |
-| 80 and over | block for 15 minutes, never extended by more requests | ask the owner |
-
-A source is the network address the gateway leased, tied to a hardware address. A household device is one whose hardware
-address is on the owner's list. Names are never used, because a device can call itself anything.
-
-The investigator can only read: events, device details, vulnerabilities and token history. It holds no function that
-acts. Its report is thrown away if it cites an event that is not in this lab, names an unknown device or recommends
-something outside the fixed list. The policy engine then judges the recommendation, and the page shows each refusal.
-
-## AI settings
-
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `ANTHROPIC_API_KEY` | none | without it, fixed rules write every report |
-| `LLM_PROVIDER` | `anthropic` | `none` turns the AI off |
-| `LLM_MODEL` | `claude-opus-5-6` | needs 30-day data retention at Anthropic |
-| `LLM_RUNS_PER_DAY` | 100 | for the whole server |
-| `LLM_RUNS_PER_DAY_PER_CLIENT` | 25 | for one network address; raise it if a whole venue shares one |
-
-Each lab gets 6 AI runs an hour and each network address 30, with a daily limit too. The same evidence is not sent twice. These counters are in
-memory, so a restart clears them. Set a spend limit in the Anthropic Console as well.
-
-## Risk score
+| 50 to 79 | divert to the decoy | ask the owner |
+| 80 and over | block for 15 minutes | ask the owner |
 
 | Signal | Points | Counts when |
 | --- | --- | --- |
-| Honeytoken reuse | at least 80 in total | a honeytoken is presented anywhere |
+| Fake key used | at least 80 in total | a honeytoken is presented anywhere |
 | Decoy contact | 25 | a login or file request reaches the decoy |
-| Network scanning | 15 | 10 addresses are probed within 60 seconds |
-| Repeated login failures | 15 | 5 logins are rejected within 120 seconds |
+| Network scanning | 15 | 10 addresses are tried within 60 seconds |
+| Repeated login failures | 15 | 5 logins are refused within 120 seconds |
 | Unusual outbound traffic | 15 | a device contacts an internet server it does not normally use |
 | Unexpected device traffic | 10 | two devices talk that normally do not |
 
-Bands: 0 to 24 monitor, 25 to 49 alert, 50 to 74 high, 75 to 100 critical. Each event counts for one signal only.
-The weights and thresholds are design choices, not validated values.
+Each event counts for one signal only. The points and limits are design choices, not validated values. A household
+device is one whose hardware address is on the owner's list. Names are never used, because a device can call itself
+anything.
 
-## Limits to be honest about
+## Run it on your computer
 
-- The detection has been tested only against the scripted attack, guest visit and outbound request. There is no
-  measured accuracy on real traffic.
-- Time to block is measured inside this one process. It shows that the decision comes before the next request. It says
-  nothing about the speed of a real router.
-- A lab keeps its newest 5000 events plus those behind its incidents and latest actions. In a very busy lab, links in
-  old audit entries can point to events that are gone. The entries themselves stay.
-- A device that copies a household hardware address would be treated as that household device.
-- "Normal" traffic is a fixed list for this home, not learned.
-- A slow attacker who stays under the thresholds and never touches the decoy scores low.
-- The network is in memory. "Encrypted" means the simulated service requires TLS; no real TLS handshake happens.
-- All identity clues come from the device itself, so "high confidence" means they agree, not that they are proven.
-- Labs live in memory in one process. A restart ends every lab, and the page then starts a new one.
+Needs Python 3.14 and Node 20.9 or newer (tested on Python 3.14.6 and Node 26).
 
-## Run it
+**Backend**
 
-Needs Python 3.14 (tested on 3.14.6) and Node (tested on 26).
+```bash
+cd backend
+python3.14 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/uvicorn --factory sentinel.main:create_app --port 8000 --no-proxy-headers
+```
 
-    cd backend
-    python3.14 -m venv .venv
-    .venv/bin/pip install -r requirements-dev.txt
-    .venv/bin/python -m pytest -q
-    .venv/bin/uvicorn --factory sentinel.main:create_app --port 8000 --no-proxy-headers
+**Frontend**, in a second terminal
 
-In a second terminal:
+```bash
+cd frontend
+npm ci
+npm run build
+npm start
+```
 
-    cd frontend
-    npm ci
-    npm run build
-    npm start
+Open http://localhost:3000. No key and no settings are needed.
 
-Open http://localhost:3000.
+## Settings
 
-## Test the dashboard
+Set these in the environment. Never put a key in a file in this repo.
 
-The browser tests use the installed Google Chrome and start both servers themselves if nothing runs on ports 8000 and
-3000. Build the page first.
+| Variable | Where | Default | Meaning |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_API_URL` | frontend, when building | `http://localhost:8000` | address of the backend, no slash at the end |
+| `ALLOWED_ORIGINS` | backend | `http://localhost:3000` | exact address of the frontend. `*` is refused |
+| `CLIENT_IP_HEADER` | backend | empty | the header the host's proxy sets with the visitor's address |
+| `SENTINEL_DB` | backend | `sentinel.db` | database file. It is emptied at every start |
+| `LLM_PROVIDER` | backend | see below | `anthropic`, `gemini` or `none` |
+| `ANTHROPIC_API_KEY` | backend | none | key for Anthropic |
+| `GEMINI_API_KEY` | backend | none | key for Google Gemini |
+| `LLM_MODEL` | backend | see below | another model of the same provider |
+| `LLM_RUNS_PER_DAY` | backend | 100 | AI reports a day for the whole server |
+| `LLM_RUNS_PER_DAY_PER_CLIENT` | backend | 25 | AI reports a day for one network address |
 
-    cd frontend
-    npm run build
-    npm test
+### AI investigator
 
-`backend/tests/e2e_server.py` is the real app with higher rate limits. It is for these tests only.
+Pick one. Without `LLM_PROVIDER`, the server uses the provider that has a key (Anthropic first).
 
-## Measure
+- **Anthropic:** `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY`. Default model `claude-opus-5-6`, which needs 30-day
+  data retention at Anthropic.
+- **Google Gemini:** `LLM_PROVIDER=gemini` and `GEMINI_API_KEY`. Default model `gemini-helium`. On Google's free tier,
+  what is sent may be used to improve Google's products. SENTINEL AI sends only simulated data.
 
-    cd backend
-    .venv/bin/python benchmark.py https://sentinel-ai-api-mjys.onrender.com
+Restart the backend after a change. The dashboard names the model in use, and so does `agent.ai` in `/api/state`. Also
+set a spend limit at the provider, because the daily counters here restart with the server.
 
-It runs 30 attacks, 30 guest visits and 10 infected phones in 10 labs, and writes every run to
-`frontend/public/evidence/<run id>/`. Commit that folder and `frontend/evidence/latest.json` to update the Results page.
+**Fallback.** Fixed rules write the report when there is no key, when a limit is reached, when the provider fails or
+takes over 45 seconds, and when an AI report fails a check. The page then says that fixed rules wrote it, and why.
+Detection, diversion and blocking never wait for the AI.
+
+More on models, sources and report checks: [docs/AI_PROVIDERS.md](docs/AI_PROVIDERS.md).
+
+## Tests
+
+```bash
+cd backend
+.venv/bin/python -m pytest -q
+```
+
+The browser tests use the installed Google Chrome. They start both servers if nothing runs on ports 3000 and 8000.
+
+```bash
+cd frontend
+npm run build
+npm test
+```
+
+To run them against a deployed copy, set `SITE` and `SITE_API` to its addresses.
+
+What was run for this release, with outputs: [docs/VALIDATION.md](docs/VALIDATION.md).
+
+## Benchmark and load test
+
+```bash
+cd backend
+.venv/bin/python benchmark.py http://localhost:8000
+.venv/bin/python load_test.py http://localhost:8000 --visitors 40
+```
+
+`benchmark.py` runs 30 attacks, 30 guest visits and 10 infected phones in 10 labs, and writes every run to
+`frontend/public/evidence/<run id>/`. The Results page is calculated from that file. Times are **server processing
+time**: from the gateway receiving the fake key to an active block, measured with `time.perf_counter_ns` in one
+process. They hold no network time.
 
 ## Deploy
 
-Push this repo to GitHub first.
+1. **Render, backend.** New, Blueprint, pick this repo. `render.yaml` fills in the rest. Enter
+   `https://placeholder.invalid` for `ALLOWED_ORIGINS` for now. Leave the AI values empty if you have no key.
+2. **Vercel, frontend.** Import this repo, set Root Directory to `frontend`, and add `NEXT_PUBLIC_API_URL` with the
+   Render address.
+3. **Render again.** Set `ALLOWED_ORIGINS` to the exact Vercel address and save.
 
-1. **Render, backend.** Dashboard, **New**, **Blueprint**, pick this repo. `render.yaml` fills in everything except
-   `ALLOWED_ORIGINS`. Enter `https://placeholder.invalid` for now and apply. Check `https://<name>.onrender.com/api/health`.
-2. **Vercel, frontend.** **Add New**, **Project**, import this repo. Set **Root Directory** to `frontend`. Add the
-   environment variable `NEXT_PUBLIC_API_URL` with the Render address, no trailing slash. Deploy.
-3. **Render again.** Open the service, **Environment**, set `ALLOWED_ORIGINS` to the exact Vercel production address
-   (for example `https://name.vercel.app`), save and deploy.
+Run one backend process only, because labs live in memory. The free Render plan sleeps after 15 minutes without
+visitors. The page says so while it wakes.
 
-The free Render plan sleeps after 15 minutes without traffic and takes about a minute to wake.
+## API
+
+All answers are JSON. Send `Authorization: Bearer <token>` with every call except the first two.
+
+| Call | What it does |
+| --- | --- |
+| `GET /api/health` | says that the server runs, and which commit |
+| `POST /api/session` | creates a lab, returns its token and state |
+| `DELETE /api/session` | deletes the lab |
+| `POST /api/session/reset` | a new home in the same lab |
+| `GET /api/state?after=N` | everything the dashboard shows, with events after number N |
+| `GET /api/events/{n}` | one recorded event |
+| `POST /api/scan` | checks the devices again |
+| `POST /api/attack/{scan,password,files,token}` | one attack step |
+| `POST /api/scenario/{guest,phone,outbound}` | guest visit, infected owner's phone, unknown upload |
+| `POST /api/actions/{id}/{approve,reject,undo}` | the owner's decision |
+| `POST /api/incidents/{n}/investigate` | asks for a new report |
+| `POST /api/home/{device}/connection` | plugs a simulated device in or out |
+| `GET /api/audit` | the full audit log |
+
+Errors look like `{"error": {"code": "...", "message": "..."}}`.
+
+## Security limits
+
+- One lab key opens one lab. There are no user accounts. The browser keeps the key in local storage.
+- Limits count per lab and per network address. Visitors on one Wi-Fi share an address, so the limits per address are
+  generous: 60 labs, of 100 in total. A person with many addresses could still fill the server.
+- AI reports are checked against the records: events, addresses, scores, who really answered, and each claimed block,
+  diversion, approval or key use. Free text cannot be proven true this way. That is why the AI only advises.
+- AI counters are in memory. A restart clears them.
+- A device that copies a household hardware address would be treated as that household device.
+
+## Known limits
+
+- No real hardware, and no accuracy on real home traffic. It has been tested only on its own scripted scenarios.
+- "Normal" traffic is a fixed list for this home. It is not learned.
+- A slow attacker who stays under the limits and never touches the decoy scores low.
+- "Encrypted" means that the simulated service asks for TLS. No real TLS handshake happens.
+- Labs live in memory. A restart ends every lab, and the page then opens a new one and says so.
+- A lab keeps its newest 5000 events, plus those its incidents and latest actions refer to.
+- The free server is slow when many people attack at once. See the load test in
+  [docs/VALIDATION.md](docs/VALIDATION.md).
+
+## More
+
+- [Questions a judge may ask](docs/JUDGE_QA.md)
+- [Validation for this release](docs/VALIDATION.md)
+- [AI providers and report checks](docs/AI_PROVIDERS.md)
