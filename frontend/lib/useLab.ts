@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, api, type GatewayEvent, type LabState } from "./api";
+import { ApiError, api, type AttackStep, type Scenario, type GatewayEvent, type LabState } from "./api";
 
 const TOKEN_KEY = "sentinel-lab";
 const POLL_MS = 2000;
@@ -148,6 +148,8 @@ export function useLab() {
     busy,
     readEvent,
     scan: () => act("scan", api.scan),
+    attack: (step: AttackStep) => act(step, (t, after) => api.attack(t, after, step)),
+    scenario: (name: Scenario) => act(name, (t, after) => api.scenario(t, after, name)),
     reset: () => act("reset", (t) => api.reset(t)),
     connect: (key: string, on: boolean) => act(key, (t, after) => api.connect(t, after, key, on)),
   };

@@ -82,3 +82,33 @@ dialog dd { margin: 0; overflow-wrap: anywhere; }
 .prose { max-width: 640px; }
 .prose h2 { margin-top: 28px; }
 .prose li { margin: 8px 0; }
+
+.sides { display: grid; gap: 0 40px; }
+@media (min-width: 900px) { .sides { grid-template-columns: 5fr 7fr; align-items: start; } }
+.sides h3 { margin-top: 20px; }
+.steps { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.transcript { list-style: none; margin: 16px 0 0; padding: 14px 16px; max-height: 460px; overflow-y: auto; background: #17211c; color: #dfe8e2; border-radius: 6px; }
+.transcript li + li { margin-top: 16px; padding-top: 12px; border-top: 1px solid #3a4942; }
+.transcript h3 { font-size: 14px; margin: 0 0 6px; }
+.transcript .muted, .transcript .evidence { color: #a9b8b0; }
+.transcript .link { color: #8fd6bf; }
+.transcript pre { margin: 0; font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.line { margin-top: 6px; }
+
+.incident { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; margin-top: 12px; }
+.incident.critical, .incident.high { border-color: var(--high); }
+.incident header { display: flex; flex-wrap: wrap; gap: 0 16px; justify-content: space-between; align-items: baseline; }
+.incident h3 { margin: 0; }
+.incident h4 { margin: 16px 0 4px; }
+.score { margin: 0; font-size: 14px; }
+.score strong { font-size: 24px; }
+.score .severity { margin-left: 0; font-size: 14px; }
+.critical .severity { color: var(--high); }
+.alert .severity { color: var(--medium); }
+.monitor .severity { color: var(--accent); }
+.timeline, .inputs, .tokens { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.timeline li, .inputs li { display: grid; grid-template-columns: 84px 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.timeline time, .points { font-family: var(--mono); font-size: 13px; color: var(--soft); }
+.inputs li:not(.unseen) .points { color: var(--ink); font-weight: 700; }
+.unseen { color: var(--soft); }
+.tokens li { padding: 8px 0; border-top: 1px solid var(--line); }

@@ -1,21 +1,8 @@
 import type { Check, Device } from "@/lib/api";
 import { clockTime, deviceName } from "@/lib/describe";
+import { EventLinks } from "./EventLinks";
 
 type OnEvent = (seq: number) => void;
-
-function EventLinks({ events, onEvent }: { events: number[]; onEvent: OnEvent }) {
-  if (events.length === 0) return null;
-  return (
-    <span className="evidence">
-      Events{" "}
-      {events.map((seq) => (
-        <button key={seq} type="button" className="link" onClick={() => onEvent(seq)} aria-label={`Show event ${seq}`}>
-          {seq}
-        </button>
-      ))}
-    </span>
-  );
-}
 
 function Finding({ check, onEvent }: { check: Check; onEvent: OnEvent }) {
   return (
@@ -52,6 +39,7 @@ export function DeviceEntry({ device, onEvent }: { device: Device; onEvent: OnEv
       <header>
         <h3>{deviceName(device)}</h3>
         <span className="muted">{device.type}</span>
+        {device.decoy && <span className="flag">Decoy. Weak on purpose, holds nothing real</span>}
         {!device.registered && <span className="flag">Not registered by the owner</span>}
         {!device.answered_last_scan && (
           <span className="flag">Did not answer the last scan. Last seen {clockTime(device.last_seen)}</span>
@@ -76,7 +64,10 @@ export function DeviceEntry({ device, onEvent }: { device: Device; onEvent: OnEv
         </div>
       </dl>
 
-      {found.length > 0 && (
+      {device.decoy && found.length > 0 && (
+        <p>It shows the same {found.length} problems as the camera it copies. They are bait, not something to fix.</p>
+      )}
+      {!device.decoy && found.length > 0 && (
         <ul className="findings">
           {found.map((check) => (
             <Finding key={check.id} check={check} onEvent={onEvent} />

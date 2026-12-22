@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "SENTINEL AI",
-  description: "A simulated smart home, scanned for devices and security problems.",
+  description: "A simulated smart home with a decoy camera that catches attackers.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

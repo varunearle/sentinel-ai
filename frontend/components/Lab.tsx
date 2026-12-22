@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { useLab } from "@/lib/useLab";
+import { AttackerConsole } from "./AttackerConsole";
 import { DeviceEntry } from "./DeviceEntry";
 import { EventDialog } from "./EventDialog";
 import { GatewayLog } from "./GatewayLog";
+import { Incidents } from "./Incidents";
 
 const SLOW_START_MS = 5000;
 
 export function Lab() {
-  const { lab, status, notice, busy, readEvent, scan, reset, connect } = useLab();
+  const { lab, status, notice, busy, readEvent, scan, reset, connect, attack, scenario } = useLab();
   const [openEvent, setOpenEvent] = useState<number | null>(null);
   const [slow, setSlow] = useState(false);
 
@@ -29,7 +31,7 @@ export function Lab() {
   }
 
   const scanned = lab.last_scan;
-  const problems = lab.devices.flatMap((d) => d.checks).filter((c) => c.result === "found").length;
+  const problems = lab.devices.filter((d) => !d.decoy).flatMap((d) => d.checks).filter((c) => c.result === "found").length;
 
   return (
     <>
@@ -74,6 +76,22 @@ export function Lab() {
         </ul>
       </section>
 
+      <div className="sides">
+        <AttackerConsole
+          attacker={lab.attacker}
+          busy={busy}
+          onStep={attack}
+          onScenario={scenario}
+          onEvent={setOpenEvent}
+        />
+        <Incidents
+          incidents={lab.incidents}
+          tokens={lab.honeytokens}
+          devices={lab.devices}
+          onEvent={setOpenEvent}
+        />
+      </div>
+
       <section aria-labelledby="found-title">
         <div className="bar">
           <h2 id="found-title">What SENTINEL found</h2>
@@ -85,7 +103,7 @@ export function Lab() {
           <p className="muted">
             Scan {scanned.number} tried {scanned.addresses_tried} addresses with {scanned.probes_sent} probes in{" "}
             {scanned.duration_ms} ms. {scanned.devices_answered} devices answered. {problems}{" "}
-            {problems === 1 ? "problem" : "problems"} listed.
+            {problems === 1 ? "problem" : "problems"} listed, not counting the decoy.
           </p>
         ) : (
           <p className="empty">Nothing found yet. Scan the network to look for devices.</p>
