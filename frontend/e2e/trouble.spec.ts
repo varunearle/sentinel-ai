@@ -1,5 +1,5 @@
 // What happens when things go wrong, or when somebody clicks at the wrong moment.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { attack, decisions, fail, message, open, serverState, step, story, wires } from "./helpers";
 
 const run = "Run guided demo";
@@ -106,8 +106,8 @@ test("the demo starts once, can be stopped, and continues where it stopped", asy
   await page.waitForTimeout(6000);
   expect(posts).toHaveLength(1);
   await page.getByRole("button", { name: "Continue from step 2" }).click();
-  await expect(message(page)).toContainText("All four steps ran.", { timeout: 40_000 });
-  expect(posts).toHaveLength(4);
+  await expect(message(page)).toContainText("All four steps ran.", { timeout: 50_000 });
+  expect(posts).toHaveLength(5);
 });
 
 test("a step that fails stops the demo and can be tried again", async ({ page }) => {
@@ -119,7 +119,7 @@ test("a step that fails stops the demo and can be tried again", async ({ page })
   await expect(message(page)).not.toContainText("All four");
   await page.unroute("**/api/attack/password**");
   await page.getByRole("button", { name: "Continue from step 2" }).click();
-  await expect(message(page)).toContainText("All four steps ran.", { timeout: 40_000 });
+  await expect(message(page)).toContainText("All four steps ran.", { timeout: 50_000 });
 });
 
 test("reset during the demo stops it and leaves nothing behind", async ({ page }) => {
@@ -161,7 +161,7 @@ test("reset clears a pending approval and the demo starts clean after an attack"
 
   await attack(page, 1);
   await page.getByRole("button", { name: run }).click();
-  await expect(message(page)).toContainText("All four steps ran.", { timeout: 40_000 });
+  await expect(message(page)).toContainText("All four steps ran.", { timeout: 50_000 });
   expect((await serverState(page)).generation).toBe(3);
 });
 
@@ -203,3 +203,39 @@ test("after an undo the report describes the response still in force", async ({ 
   await expect(decisions(page).getByRole("button", { name: "Undo diversion" })).toBeVisible();
   await expect(page.getByRole("tabpanel")).toContainText("The policy engine set the diversion by itself");
 });
+
+test("the demo does not finish when the last request was not stopped", async ({ page }) => {
+  await open(page);
+  let tokens = 0;
+  await page.route("**/api/attack/token**", async (route) => {
+    tokens += 1;
+    if (tokens === 1) return route.continue();
+    // The server answers, but reports no new request.
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, events: [] } });
+  });
+  await page.getByRole("button", { name: run }).click();
+  await expect(message(page)).toContainText("The last check failed.", { timeout: 50_000 });
+  await expect(message(page)).not.toContainText("All four");
+  await page.unroute("**/api/attack/token**");
+  await page.getByRole("button", { name: "Try the last check again" }).click();
+  await expect(message(page)).toContainText("the gateway stopped it", { timeout: 20_000 });
+});
+
+for (const [name, act] of [
+  ["an attack step", (page: Page) => step(page, 1).click()],
+  ["the guided demo", (page: Page) => page.getByRole("button", { name: run }).click()],
+  ["a reset", (page: Page) => page.getByRole("button", { name: "Reset", exact: true }).click()],
+] as const) {
+  test(`the notice about an earlier lab goes away with ${name}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem("once")) localStorage.setItem("sentinel-lab", "a-lab-that-ended");
+      sessionStorage.setItem("once", "1");
+    });
+    await open(page);
+    await expect(page.getByText("Your earlier lab ended")).toBeVisible();
+    await act(page);
+    await expect(page.getByText("Your earlier lab ended")).toHaveCount(0);
+  });
+}

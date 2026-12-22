@@ -1,5 +1,5 @@
 import type { LabState } from "@/lib/api";
-import { nameOf } from "@/lib/describe";
+import { deviceCheckShort, nameOf } from "@/lib/describe";
 import { worstIncident } from "@/lib/story";
 
 const LEVELS = [
@@ -15,7 +15,10 @@ export function ScorePanel({ lab }: { lab: LabState }) {
   const severity = incident ? (SEVERITY[incident.severity] ?? incident.severity) : "Quiet";
   return (
     <section className={`panel risk ${incident?.severity ?? "monitor"}`} aria-labelledby="risk-title">
-      <h2 id="risk-title">Risk score</h2>
+      <div className="risk-top">
+        <h2 id="risk-title">Risk score</h2>
+        <p className="device-check">{deviceCheckShort(lab.device_check)}</p>
+      </div>
       <p className="value">
         <strong>{score}</strong> <span>of 100</span> <b className="severity">{severity}</b>
       </p>

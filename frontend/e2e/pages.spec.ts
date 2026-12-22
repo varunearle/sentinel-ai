@@ -17,11 +17,24 @@ test("the results page shows exactly what the recorded runs give", async ({ page
   for (const [i, m] of metrics.entries()) {
     await expect(rows.nth(i)).toContainText(m.name);
     await expect(rows.nth(i).locator("td").first()).toHaveText(m.value ?? NOT_MEASURED);
-    await expect(rows.nth(i).locator("td").nth(1)).toHaveText(String(m.runs));
+    await expect(rows.nth(i).locator("td").nth(1)).toContainText(String(m.runs));
   }
   await expect(page.getByRole("region", { name: "Not measured table" }).getByText(NOT_MEASURED).first()).toBeVisible();
   expect(await noSidewaysScroll(page)).toBe(true);
+  expect(await clippedCells(page)).toEqual([]);
 });
+
+/** Table cells whose text is cut off, or that lie outside their table's frame. */
+const clippedCells = (page: Page) =>
+  page.locator(".results .measures tbody :is(th, td)").evaluateAll((all) =>
+    all
+      .filter((c) => {
+        const frame = c.closest(".table")!.getBoundingClientRect();
+        const box = c.getBoundingClientRect();
+        return box.width > 1 && (c.scrollWidth > c.clientWidth + 1 || box.right > frame.right + 1);
+      })
+      .map((c) => c.textContent),
+  );
 
 test("the evidence files are the ones the page was made from", async ({ page }) => {
   test.skip(!report, "no benchmark has been recorded");
@@ -151,6 +164,7 @@ test.describe("phone", () => {
     test(`${path} fits a phone`, async ({ page }) => {
       expect((await page.goto(path))?.status()).toBe(200);
       expect(await noSidewaysScroll(page)).toBe(true);
+      expect(await clippedCells(page)).toEqual([]);
     });
   }
 });

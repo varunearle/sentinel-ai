@@ -12,7 +12,11 @@ test("a new lab is idle and invents nothing", async ({ page }) => {
   await expect(await openTab(page, "Investigation")).toContainText("No incidents yet");
   await expect(await openTab(page, "Score")).toContainText("The score is 0");
   await expect(await openTab(page, "Timeline")).toContainText("Nothing suspicious has happened yet");
-  await expect(await openTab(page, "Device Problems")).toContainText("Not checked yet");
+  const { device_check: check, devices } = await serverState(page);
+  const found = devices.filter((d) => !d.decoy && d.answered_last_scan).flatMap((d) => d.checks).filter((c) => c.result === "found");
+  expect([check.status, check.problems]).toEqual(["done", found.length]);
+  await expect(page.locator(".device-check")).toHaveText(`${found.length} device problems found`);
+  await expect((await openTab(page, "Device Problems")).locator(".finding")).toHaveCount(found.length);
   await expect(await openTab(page, "Audit Log")).toContainText("Nothing has been decided yet");
 });
 
@@ -133,17 +137,23 @@ test("a reload shows the same lab", async ({ page }) => {
   await expect(decisions(page).getByRole("button", { name: "Undo block" })).toBeVisible();
 });
 
-test("the guided demo runs the real four steps", async ({ page }) => {
+test("the guided demo runs the real attack and ends with a stopped request", async ({ page }) => {
   const posts: string[] = [];
   page.on("request", (r) => r.method() === "POST" && posts.push(new URL(r.url()).pathname));
   await open(page);
   await page.getByRole("button", { name: "Run guided demo" }).click();
   await expect(message(page)).toContainText("Step 1");
-  await expect(message(page)).toContainText("All four steps ran.", { timeout: 40_000 });
+  await expect(message(page)).toContainText("The attacker tried again, and the gateway stopped it", { timeout: 50_000 });
+  await expect(page.locator('[data-flow="attacker>lock:blocked"]')).toBeVisible();
+  await expect(page.locator('[data-flow="attacker>lock:blocked"]')).toContainText("Fake key stopped");
+  await expect(story(page)).toContainText("The attacker tried again, and the gateway stopped the request.");
   expect(posts.filter((p) => p.includes("/attack/"))).toEqual(
-    ["scan", "password", "files", "token"].map((s) => `/api/attack/${s}`),
+    ["scan", "password", "files", "token", "token"].map((s) => `/api/attack/${s}`),
   );
   const state = await serverState(page);
+  const seq = Number((await message(page).innerText()).match(/event (\d+)/)![1]);
+  const last = state.events.find((e) => e.seq === seq)!;
+  expect([last.decision, last.outcome, last.origin, last.path]).toEqual(["block", "blocked", "home", "/unlock"]);
   expect(state.actions.find((a) => a.kind === "block")?.status).toBe("active");
   expect(state.honeytokens.some((t) => t.uses.length > 0)).toBe(true);
 });
@@ -179,7 +189,7 @@ test("details: report source, score, evidence, timeline, devices and logs", asyn
   await expect(timeline).toContainText("What the attacker saw");
 
   const devices = await openTab(page, "Device Problems");
-  await devices.getByRole("button", { name: "Check devices for problems" }).click();
+  await devices.getByRole("button", { name: "Check devices again" }).click();
   await expect(devices.getByRole("heading", { name: "Real camera" })).toBeVisible();
   const found = (await serverState(page)).devices.filter((d) => !d.decoy).flatMap((d) => d.checks.filter((c) => c.result === "found"));
   await expect(devices.locator(".finding")).toHaveCount(found.length);

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import latest from "@/evidence/latest.json";
-import { metricsOf, NOT_MEASURED, readReport, UNMEASURED } from "@/lib/results";
+import { EARLIER, metricsOf, NOT_MEASURED, readReport, UNMEASURED } from "@/lib/results";
 
 export const metadata: Metadata = { title: "Results | SENTINEL AI" };
 
@@ -32,7 +32,7 @@ export default function Results() {
             ? `Measured ${inIndia(report.started_at)}. ${report.runs.length} runs started, ${failed} failed.${failed > 0 ? " Failed runs are not in the results below." : ""}`
             : NOT_MEASURED}</p>
         <div className="table" tabIndex={0} role="region" aria-label="Measured results table">
-          <table>
+          <table className="measures">
             <thead>
               <tr>
                 <th scope="col">Measure</th>
@@ -46,7 +46,10 @@ export default function Results() {
                 <tr key={m.name}>
                   <th scope="row">{m.name}</th>
                   <td className="num">{m.value ?? NOT_MEASURED}</td>
-                  <td>{m.runs}</td>
+                  <td>
+                    <span className="on-phone">Completed runs: </span>
+                    {m.runs}
+                  </td>
                   <td>
                     {m.meaning} {folder && m.value && <a href={`${folder}/output.txt`}>Recorded output</a>}
                   </td>
@@ -111,9 +114,20 @@ export default function Results() {
               </dd>
               <dt>Measured from</dt>
               <dd>{report.client}</dd>
+              <dt>How time was measured</dt>
+              <dd>
+                {report.runs.some((r) => r.clock === "perf_counter_ns")
+                  ? "Python time.perf_counter_ns, start and end in the same server process. Slow runs are kept."
+                  : "An older method, so this page shows no times."}
+              </dd>
               <dt>Script checksum</dt>
               <dd>SHA-256 {report.script_sha256}</dd>
             </dl>
+            {EARLIER.filter((e) => e.run_id !== report.run_id).map((e) => (
+              <p className="muted" key={e.run_id}>
+                An earlier benchmark, <a href={`/evidence/${e.run_id}/output.txt`}>{e.run_id}</a>, is kept as a record. {e.why}
+              </p>
+            ))}
           </section>
 
           <section aria-labelledby="runs">
@@ -128,7 +142,7 @@ export default function Results() {
                     <th scope="col">Score</th>
                     <th scope="col">Alert raised</th>
                     <th scope="col">Contained</th>
-                    <th scope="col">Block in force</th>
+                    <th scope="col">Server processing time to active block</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -140,7 +154,7 @@ export default function Results() {
                       <td>{run.score ?? "Not recorded"}</td>
                       <td>{yesNo(run.detected)}</td>
                       <td>{run.kind === "attack" ? yesNo(run.contained) : "Does not apply"}</td>
-                      <td>{typeof run.enforced_ms === "number" ? `${run.enforced_ms} ms` : "Does not apply"}</td>
+                      <td>{typeof run.enforced_ms === "number" ? `${run.enforced_ms.toFixed(3)} ms` : "Does not apply"}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -1,6 +1,6 @@
 import type { LabState } from "@/lib/api";
 import { DeviceEntry } from "./DeviceEntry";
-import { labelOf } from "@/lib/describe";
+import { deviceCheckText, labelOf } from "@/lib/describe";
 
 type Props = {
   lab: LabState;
@@ -12,20 +12,26 @@ type Props = {
 
 export function DevicesTab({ lab, busy, onScan, onConnect, onEvent }: Props) {
   const scanned = lab.last_scan;
-  const problems = lab.devices.filter((d) => !d.decoy && d.answered_last_scan).flatMap((d) => d.checks).filter((c) => c.result === "found").length;
+  const { status } = lab.device_check;
   return (
     <>
       <div className="bar">
         <p className="muted">
-          {scanned
-            ? `Scan ${scanned.number} tried ${scanned.addresses_tried} addresses with ${scanned.probes_sent} probes in ${scanned.duration_ms} ms. ${scanned.devices_answered} devices answered. ${problems} ${problems === 1 ? "problem" : "problems"} found, not counting the fake camera.`
-            : "SENTINEL checks its own home for weak devices. It learns only what they answer."}
+          {deviceCheckText(lab.device_check)} Every new home is checked by itself. The fake camera is weak on purpose and not
+          counted.{" "}
+          {scanned && status !== "failed" &&
+            `Check ${scanned.number} tried ${scanned.addresses_tried} addresses with ${scanned.probes_sent} probes in ${scanned.duration_ms} ms. ${scanned.devices_answered} devices answered.`}
         </p>
         <button type="button" className="primary" onClick={onScan} disabled={busy !== null}>
-          {busy === "owner-scan" ? "Checking" : "Check devices for problems"}
+          {busy === "owner-scan" ? "Checking" : "Check devices again"}
         </button>
       </div>
-      {!scanned && <p className="empty">Not checked yet, so no problems are listed.</p>}
+      {(status === "failed" || status === "partial") && (
+        <p className="flag" role="status">
+          {status === "failed" ? "The last check did not finish. Anything listed below is from an earlier check." : "At least one device could not be checked."}{" "}
+          Press the button to try again.
+        </p>
+      )}
       {lab.devices.map((device) => (
         <DeviceEntry
           key={device.mac}

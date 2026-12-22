@@ -191,6 +191,8 @@ table.wrap .details { white-space: normal; min-width: 320px; }
 .wire path.stop { stroke-width: 6; }
 .wire text { font-size: 14px; font-weight: 700; text-anchor: middle; fill: var(--ink); }
 .wire.faded path { opacity: 0.35; }
+/* A stopped attacker stays easy to see after the moment has passed. */
+.wire.blocked.faded path { opacity: 0.8; }
 .wire.faded text { fill: var(--soft); font-weight: 400; }
 .arrow path { stroke: none; }
 .arrow.normal path { fill: var(--normal); }
@@ -267,7 +269,13 @@ dialog.words dt { color: var(--ink); font-weight: 700; }
 .results .label { display: inline-block; padding: 2px 8px; border: 1.5px solid var(--medium); border-radius: 3px; color: var(--medium); font-weight: 700; }
 .results td { white-space: normal; vertical-align: top; font-size: 15px; }
 .results .table { max-height: none; }
-.results td.num { font-size: 20px; font-weight: 700; white-space: nowrap; }
+.results th { white-space: normal; vertical-align: bottom; }
+.results td.num { font-size: 18px; font-weight: 700; }
+.results .measures { table-layout: fixed; }
+.results .measures th:nth-child(1) { width: 23%; }
+.results .measures th:nth-child(2) { width: 21%; }
+.results .measures th:nth-child(3) { width: 12%; }
+.results .on-phone { display: none; }
 .results pre { background: var(--ink); color: #e9f0f3; padding: 12px 14px; border-radius: 4px; font: 13px/1.5 var(--mono); overflow-x: auto; }
 .results dl { display: grid; grid-template-columns: 170px 1fr; gap: 6px 12px; }
 .results dt { color: var(--soft); }
@@ -290,12 +298,19 @@ dialog.words dt { color: var(--ink); font-weight: 700; }
   button { min-height: 44px; }
   button.link { min-height: 28px; min-width: 32px; }
   .tabpanel { padding: 12px; }
+  .results .measures, .results .measures tbody, .results .measures tr, .results .measures tr > :nth-child(n) { display: block; width: auto; }
+  .results .measures thead { position: absolute; clip-path: inset(50%); }
+  .results .measures tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .results .measures tbody th, .results .measures td { position: static; padding: 2px 12px; border: 0; }
+  .results .on-phone { display: inline; }
   .results dl { grid-template-columns: 1fr; gap: 0; }
   .results dd { margin-bottom: 8px; }
   .node .name { font-size: 14px; }
   .node .note { font-size: 13px; }
 }
 @media (prefers-reduced-motion: no-preference) and (min-width: 641px) { html { scroll-behavior: smooth; } }
+.risk-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; }
+.device-check { margin: 0; font-size: 15px; font-weight: 700; }
 .results tbody th { vertical-align: top; color: var(--ink); font-size: 16px; }
 .asked { display: block; }
 .transcript .owner-note { margin: 4px 0 0; color: #f3d38a; font-size: 14px; }

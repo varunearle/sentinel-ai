@@ -1,4 +1,4 @@
-import type { GatewayEvent, HomeDevice } from "./api";
+import type { DeviceCheck, GatewayEvent, HomeDevice } from "./api";
 
 export const GATEWAY_IP = "10.20.0.1";
 const ADDRESS = /\b\d{1,3}(?:\.\d{1,3}){3}\b/g;
@@ -53,6 +53,23 @@ export function gatewayDecision(event: GatewayEvent): string {
   if (event.decision === "block") return "Blocked";
   if (event.decision === "divert") return "Sent to the fake camera";
   return "Allowed";
+}
+
+/** The result of the automatic device check, in words. A check that broke never reads as clean. */
+export function deviceCheckText({ status, problems }: DeviceCheck): string {
+  const count = `${problems} ${problems === 1 ? "problem" : "problems"} found`;
+  if (status === "done" && problems !== null) return `${count} on your devices.`;
+  if (status === "partial" && problems !== null) return `${count}, but not every device could be checked.`;
+  if (status === "failed") return "The device check failed, so problems are unknown.";
+  return "Your devices are not checked yet.";
+}
+
+/** The same in a few words, for the first screen. */
+export function deviceCheckShort({ status, problems }: DeviceCheck): string {
+  const count = `${problems} device ${problems === 1 ? "problem" : "problems"} found`;
+  if (status === "done" && problems !== null) return count;
+  if (status === "partial" && problems !== null) return `${count}, check incomplete`;
+  return status === "failed" ? "Device check failed" : "Devices not checked yet";
 }
 
 /** Whether the request got to the device it asked for. */

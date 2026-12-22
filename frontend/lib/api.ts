@@ -30,6 +30,7 @@ export type Device = {
   registered: boolean;
   decoy: boolean;
   answered_last_scan: boolean;
+  check_failed: boolean;
   first_seen: string;
   last_seen: string;
   checks: Check[];
@@ -136,7 +137,7 @@ export type Action = {
   ended_at: string | null;
   stopped: number;
   checks: { event: number; ts: string; expected: string; actual: string; passed: boolean }[];
-  timing: { token_event: number; enforced_ms: number; confirmed_ms: number } | null;
+  timing: { clock: string; token_event: number; enforced_ms: number; confirmed_ms: number } | null;
 };
 
 export type AuditEntry = {
@@ -173,6 +174,14 @@ export type Investigation = {
   review: { policy: string; accepted: boolean; reason: string };
 };
 
+/** The check of all devices that every new home gets by itself. */
+export type DeviceCheck = {
+  status: "not_run" | "done" | "partial" | "failed";
+  at: string | null;
+  /** Without the fake camera. Null when there is no result, which is not the same as none found. */
+  problems: number | null;
+};
+
 export type LabState = {
   generation: number;
   reset_at: string | null;
@@ -180,6 +189,7 @@ export type LabState = {
   home: HomeDevice[];
   devices: Device[];
   last_scan: Scan | null;
+  device_check: DeviceCheck;
   incidents: Incident[];
   honeytokens: Honeytoken[];
   actions: Action[];

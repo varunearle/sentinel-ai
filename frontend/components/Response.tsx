@@ -75,9 +75,9 @@ function ActionEntry({ action, home, busy, onDecide, onEvent }: Omit<Props, "act
       )}
       {action.timing && (
         <p>
-          Block in force {action.timing.enforced_ms} ms after the fake key was used, confirmed after{" "}
-          {action.timing.confirmed_ms} ms. <EventLinks events={[action.timing.token_event]} onEvent={onEvent} />{" "}
-          <span className="muted">Measured inside this simulation, not on a real router.</span>
+          Server processing time: block active {action.timing.enforced_ms.toFixed(3)} ms after the gateway received the fake key,
+          confirmed by a test after {action.timing.confirmed_ms.toFixed(3)} ms. <EventLinks events={[action.timing.token_event]} onEvent={onEvent} />{" "}
+          <span className="muted">Time inside the server only. No network time, and not a real router.</span>
         </p>
       )}
     </li>

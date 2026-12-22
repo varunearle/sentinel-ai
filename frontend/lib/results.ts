@@ -15,6 +15,7 @@ export type Run = {
   acted_without_owner?: boolean;
   tests_sent?: number;
   tests_passed?: number;
+  clock?: string | null;
   enforced_ms?: number | null;
   confirmed_ms?: number | null;
 };
@@ -35,6 +36,11 @@ export type Report = {
 
 export type Metric = { name: string; value: string | null; runs: number; meaning: string };
 export const NOT_MEASURED = "Not measured yet.";
+/** Only this clock may measure times. Earlier runs used the clock on the wall, which can jump. */
+const CLOCK = "perf_counter_ns";
+export const EARLIER = [
+  { run_id: "20261222-100254", why: "It timed blocks with the computer's wall clock, so its times cannot be compared with the ones above." },
+];
 
 const TEXTS = ["run_id", "started_at", "finished_at", "target", "server_version", "client", "command", "script_sha256"];
 
@@ -72,7 +78,7 @@ export function metricsOf(report: Report | null): Metric[] {
     return { value: known.length ? `${known.filter(is).length} of ${known.length}` : null, runs: known.length };
   };
   const time = (pick: (r: Run) => number | null | undefined) => {
-    const values = attacks.map(pick).filter(isNumber);
+    const values = attacks.filter((r) => r.clock === CLOCK).map(pick).filter(isNumber);
     return {
       value: values.length
         ? `${median(values).toFixed(3)} ms median (${Math.min(...values).toFixed(3)} to ${Math.max(...values).toFixed(3)})`
@@ -112,14 +118,14 @@ export function metricsOf(report: Report | null): Metric[] {
       meaning: "An infected owner's phone used a fake key. SENTINEL has to ask the owner and change nothing before that.",
     },
     {
-      name: "Time from fake key use to active block",
+      name: "Server processing time to active block",
       ...time((r) => r.enforced_ms),
-      meaning: "Time on the server between the request with the fake key and the block being active.",
+      meaning: "From the gateway receiving the fake key to the block being active: checking the request, scoring it and setting the block. No network time.",
     },
     {
-      name: "Time from fake key use to confirmed block",
+      name: "Server processing time to confirmed block",
       ...time((r) => r.confirmed_ms),
-      meaning: "The same start, until SENTINEL's own test request was stopped by the gateway.",
+      meaning: "The same start, until SENTINEL's own test request was stopped by the gateway. No network time.",
     },
     {
       name: "Verification tests passed",

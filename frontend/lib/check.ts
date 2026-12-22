@@ -33,6 +33,7 @@ export const isLabState = has({
       decoy: flag,
       registered: flag,
       answered_last_scan: flag,
+      check_failed: flag,
       checks: listOf(has({ id: text, title: text, severity: text, result: text, evidence: text, fix: text, events: listOf(number) })),
       clues: listOf(has({ kind: text, text, events: listOf(number) })),
       services: listOf(has({ port: number, tls: flag, events: listOf(number) })),
@@ -41,6 +42,7 @@ export const isLabState = has({
   last_scan: (v) =>
     v === null ||
     has({ number, duration_ms: number, addresses_tried: number, devices_answered: number, probes_sent: number })(v),
+  device_check: has({ status: text, problems: (v) => v === null || number(v) }),
   incidents: listOf(
     has({
       number,
