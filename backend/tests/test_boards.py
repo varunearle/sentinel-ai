@@ -5,10 +5,12 @@ import random
 
 import pytest
 
+from sentinel.facts import find_problem
 from sentinel.home import CAMERA_LOGIN, LOCK_LOGIN
 from sentinel.network import Request
 
 from conftest import Visitor
+from test_agent import case_of
 
 
 def items(state, board=None, command=None):
@@ -255,3 +257,36 @@ def test_an_owner_who_is_blocked_cannot_open_the_door(visitor):
     after = visitor.scenario("door")
     assert after["events"][-1]["decision"] == "block"
     assert after["boards"]["reached"]["lock"] == before
+
+
+def test_defence_is_the_same_when_the_key_cannot_be_read(visitor, monkeypatch):
+    """This runs while a request is being delivered, so a fault here is the most dangerous one."""
+
+    def fail(_request):
+        raise RuntimeError("the boards are gone")
+
+    monkeypatch.setattr(visitor.lab.home.lock_keys, "read", fail)
+    state = visitor.attack()
+    assert ("block", "active", 80) in [(a["kind"], a["status"], a["score"]) for a in state["actions"]]
+    assert not items(state, "lock", "UNLOCK")
+
+
+def test_only_requests_from_the_home_are_counted(visitor):
+    assert set(visitor.state()["boards"]["reached"].values()) == {0}
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "The smart lock was unlocked with the honeytoken.",
+        "The stolen token was accepted by the smart lock.",
+        "The door was opened.",
+        "{lock} accepted the login.",
+    ],
+)
+def test_a_report_cannot_use_the_owners_door_as_proof_for_the_fake_key(visitor, claim):
+    visitor.scenario("door")
+    visitor.scenario("phone")
+    claim = claim.format(lock=visitor.lab.home.ip("lock"))
+    assert find_problem(claim, case_of(visitor))
+    assert find_problem("The smart lock rejected the honeytoken.", case_of(visitor)) is None

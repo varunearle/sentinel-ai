@@ -139,6 +139,16 @@ This was on an earlier commit: 363 of 363 backend tests and 52 of 53 browser tes
 benchmark, which did not exist yet. It passes in the final local run. The clean clone was not repeated after that. It was the same computer, so Python, Node
 and Chrome were already installed.
 
+## Virtual hardware (branch v2, not released)
+
+- Backend tests: 396 of 396, 29 of them new ([output](checkpoint-6/backend-tests.txt)).
+- Browser tests on our computer: 74 of 74, 20 of them new ([output](checkpoint-6/browser-tests-local.txt)). Six of them
+  run the compiled firmware itself.
+- A security review found one medium and three low problems. All four are fixed, three with new backend tests and one
+  with a changed browser test. The medium one: after the owner opened the door, an AI report could have said that the fake key opened it.
+- The page knows the lock's pairing key, so the lock board's own key check shows how a lock behaves. It is not a security
+  boundary. The gateway and the simulated lock on the server decide.
+
 ## Not tested
 
 - Real devices, a real router, and real home traffic

@@ -89,7 +89,15 @@ class Facts:
 
     def __init__(self, case: Any) -> None:
         self.case = case
-        events = case.events.values()
+        # The owner opening the door is normal, so it is no part of the incident. Without
+        # this, a report could use it to say that a fake key opened the lock.
+        parts = (*case.incident["inputs"], *case.incident["timeline"])
+        evidence = {seq for part in parts for seq in part["events"]}
+        self.events = events = [
+            e
+            for e in case.events.values()
+            if e["path"] != "/unlock" or e["auth"] != "accepted" or e["seq"] in evidence
+        ]
         self.senders = {s["ip"] for s in case.sources}
         self.decoys = {ip for ip, d in case.devices.items() if d["decoy"]}
         self.decoys |= {e["diverted_to"] for e in events if e["diverted_to"]}
@@ -163,8 +171,7 @@ class Facts:
             answered = event["decision"] == "allow" and event["outcome"] == "answered"
             return answered and (event["auth"] == "accepted" or not needs_login)
 
-        events = self.case.events.values()
-        asked = [e for e in events if e["dst_ip"] == ip and e["origin"] == "home"]
+        asked = [e for e in self.events if e["dst_ip"] == ip and e["origin"] == "home"]
         own = [e for e in asked if e["seq"] in cited]
         if about is None and own and all(e["decision"] != "allow" for e in own):
             return False  # its own evidence says otherwise

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { LabState } from "../api";
 import type { Parts } from "./board";
-import type { BoardId, DeviceBoard } from "./kinds";
-import { lineFor, panelLine, readReport, startLines, type Report } from "./queue";
+import type { BoardId } from "./kinds";
+import { justNow, lineFor, panelLine, readReport, startLines, type Report } from "./queue";
 import type { FromWorker, ToWorker } from "./worker";
 
 const REPORTS_KEPT = 60;
@@ -58,9 +58,14 @@ export function useBoards(lab: LabState | null, wanted: readonly BoardId[]): Boa
 
   const boards = lab?.boards;
   const actions = lab?.actions;
+  const events = lab?.events;
+  // The newest event this page had already seen, for the lab with this key.
+  const seen = useRef<{ lock: string | null; event: number }>({ lock: null, event: 0 });
   useEffect(() => {
+    const before = seen.current.lock === lock ? seen.current.event : Infinity;
+    if (lock && events) seen.current = { lock, event: events.at(-1)?.seq ?? 0 };
     const run = running.current;
-    if (!run || !boards || !actions) return;
+    if (!run || !boards || !actions || !events) return;
     const post = (message: ToWorker) => run.worker.postMessage(message);
     const want = names.split(" ").filter(Boolean) as BoardId[];
     for (const id of run.told.keys()) {
@@ -82,14 +87,15 @@ export function useBoards(lab: LabState | null, wanted: readonly BoardId[]): Boa
       }
       // A board that is switched on hears how many requests came before, but does
       // not act on them again: the door must not open for an old request.
-      if (fresh) for (const line of startLines(id as DeviceBoard, boards)) post({ type: "send", id, line });
-      const told = run.told.get(id) ?? boards.items.at(-1)?.event ?? 0;
+      const recent = fresh ? justNow(id, boards, before) : null;
+      if (fresh) for (const line of startLines(id, boards, recent ? 1 : 0)) post({ type: "send", id, line });
+      const told = run.told.get(id) ?? (recent ? recent.event - 1 : (boards.items.at(-1)?.event ?? 0));
       for (const item of boards.items) {
         if (item.board === id && item.event > told) post({ type: "send", id, line: lineFor(item) });
       }
       run.told.set(id, Math.max(told, boards.items.at(-1)?.event ?? 0));
     }
-  }, [names, on, lock, boards, actions]);
+  }, [names, on, lock, boards, actions, events]);
 
   return view;
 }

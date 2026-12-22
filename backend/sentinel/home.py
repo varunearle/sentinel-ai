@@ -5,6 +5,7 @@ passwords are invented for the lab. Discovery and the vulnerability checks must
 never import this module: they only learn what the devices answer.
 """
 
+import logging
 import random
 import re
 from collections.abc import Callable, Mapping
@@ -14,6 +15,8 @@ from typing import Any
 from .boards import LockKeys
 from .deception import BAIT_PATH, DECOY_LOGIN, Honeytokens, decoy_camera_handler
 from .network import Gateway, Host, Link, Request, Response, Service
+
+log = logging.getLogger("sentinel")
 
 CAMERA_LOGIN = ("admin", "admin")  # left at the factory default on purpose
 LOCK_LOGIN = ("owner", "lab-lock-7Qv2-Ridge")
@@ -82,7 +85,11 @@ def build_hosts(
 
     def lock(request: Request) -> Response:
         if lock_keys and (request.method, request.path) == ("POST", "/unlock"):
-            lock_keys.read(request)
+            try:
+                lock_keys.read(request)
+            except Exception:
+                # Only the virtual board needs this. The request and its record must go on.
+                log.exception("the lock's key could not be read for its board")
         return lock_server(request)
 
     bulb_state = {"on": True, "brightness": 70}

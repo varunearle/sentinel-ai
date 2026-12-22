@@ -35,10 +35,20 @@ export function readBoards(value: unknown): Boards | null {
 export const lineFor = (item: BoardItem) => `${item.command} ${item.event}${item.key ? ` ${item.key}` : ""}`;
 
 /** What a board has to know when it is switched on. */
-export const startLines = (board: DeviceBoard, boards: Boards) => [
+export const startLines = (board: DeviceBoard, boards: Boards, stillToTell = 0) => [
   ...(board === "lock" ? [`PAIR ${boards.pair}`] : []),
-  ...(board === "lock" || board === "bulb" ? [`COUNT ${boards.reached[board]}`] : []),
+  ...(board === "lock" || board === "bulb" ? [`COUNT ${Math.max(0, boards.reached[board] - stillToTell)}`] : []),
 ];
+
+/**
+ * The request that made the lock appear: its board was switched on for it, so it
+ * should act on it. Anything the page already knew, up to `seen`, stays in the past.
+ */
+export function justNow(board: DeviceBoard, boards: Boards, seen: number): BoardItem | null {
+  if (board !== "lock") return null;
+  const last = boards.items.findLast((i) => i.board === board && i.command === "UNLOCK");
+  return last && last.event > seen ? last : null;
+}
 
 /** What the gateway does now, for the panel. */
 export function panelLine(actions: Action[]): string {

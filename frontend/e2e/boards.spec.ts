@@ -161,15 +161,18 @@ test.describe("on the page", () => {
     await door(page).click();
     await expect(lock(page)).toContainText("Virtual hardware");
     await expect(lock(page)).toContainText("Reached the lock");
-    // The board starts with the first request, and does not act on an old one again.
-    await expect(lock(page).locator(".board-says")).toHaveText("Locked.");
-    await door(page).click();
     await expect(lock(page)).toContainText("Open for the owner");
     expect(await angle(page)).toBe(90);
     await expect(lock(page).locator(".board-says")).toHaveText("Locked.", { timeout: 12_000 });
     expect(await angle(page)).toBe(0);
-    const state = await serverState(page);
-    expect(decided(state)).toEqual({ scores: [], actions: [] });
+    const lcd = () => page.locator("wokwi-lcd1602").first().evaluate((el) => (el as unknown as { text: string }).text);
+    expect(await lcd()).toContain("Requests: 1 ");
+    expect(decided(await serverState(page))).toEqual({ scores: [], actions: [] });
+    // A page that is opened again shows the count, but does not open the door for an old request.
+    await page.reload();
+    await expect(lock(page).locator(".board-says")).toHaveText("Locked.");
+    await expect.poll(lcd).toContain("Requests: 1 ");
+    expect(await angle(page)).toBe(0);
   });
 
   test("the guided demo shows the refused key, and the block keeps the next one away", async ({ page }) => {

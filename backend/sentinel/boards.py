@@ -61,8 +61,11 @@ class BoardQueue:
     def collect(self, events: Iterable[Event]) -> None:
         for event in events:
             if item := self._item(event):
-                self._items.append(item)
-                self._reached[item["board"]] += item["command"] != "STATUS"
+                # A request whose key was lost still counts, but the board cannot be told of it.
+                if item["command"] != "UNLOCK" or item["key"]:
+                    self._items.append(item)
+                # SENTINEL's own scans and tests reach the devices too, but are not counted.
+                self._reached[item["board"]] += event.origin == "home" and item["command"] != "STATUS"
 
     def _item(self, event: Event) -> dict[str, Any] | None:
         if event.protocol != "http" or event.outcome != "answered":
