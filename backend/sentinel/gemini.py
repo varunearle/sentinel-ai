@@ -7,7 +7,9 @@ Docs: https://ai.google.dev/gemini-api/docs/function-calling
       https://ai.google.dev/gemini-api/docs/structured-output
 """
 
+import asyncio
 import logging
+import random
 from typing import Any
 
 from google import genai
@@ -30,6 +32,12 @@ from .llm import (
 
 log = logging.getLogger("sentinel")
 
+# Google answers 503 when a model is overloaded, and advises to wait longer each time.
+# Only that answer is tried again. The deadline of the whole run still holds.
+OVERLOADED = 503
+PAUSES = (1, 2, 4, 8)
+pause = asyncio.sleep
+
 TOOLS = [
     {
         "type": "function",
@@ -39,6 +47,10 @@ TOOLS = [
     }
     for tool in TOOL_DEFINITIONS
 ]
+
+
+class _Overloaded(Exception):
+    """The service is too busy right now."""
 
 
 class GeminiInvestigator:
@@ -80,6 +92,17 @@ class GeminiInvestigator:
         raise InvestigatorFailed("it did not finish in time")
 
     async def _ask(self, steps: list[dict[str, Any]], may_use_tools: bool) -> Any:
+        for seconds in PAUSES:
+            try:
+                return await self._ask_once(steps, may_use_tools)
+            except _Overloaded:
+                await pause(seconds * random.uniform(1, 1.5))
+        try:
+            return await self._ask_once(steps, may_use_tools)
+        except _Overloaded:
+            raise InvestigatorFailed("the AI service is overloaded") from None
+
+    async def _ask_once(self, steps: list[dict[str, Any]], may_use_tools: bool) -> Any:
         try:
             reply = await self._client.aio.interactions.create(
                 model=self._model,
@@ -106,6 +129,8 @@ class GeminiInvestigator:
             # The SDK also lets plain Python errors out when an answer has a wrong form.
             # The details can name the account, so only the kind of error is logged.
             log.warning("AI investigator failed: %s", type(error).__name__)
+            if getattr(error, "status_code", None) == OVERLOADED:
+                raise _Overloaded from None
             if type(error).__name__ == "APITimeoutError":
                 raise InvestigatorFailed("it did not answer in time") from None
             raise InvestigatorFailed("the AI service returned an error") from None

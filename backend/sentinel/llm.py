@@ -57,6 +57,9 @@ Who answered a request matters most:
 
 Rules for the report:
 - Every item needs the numbers of the events that support it. Use only event numbers you saw.
+- Cite the few events that show an item best, at least 1 and at most 12.
+- Number of items: summary 1 to 6, timeline 1 to 14, uncertain 1 to 6. Something is always \
+uncertain, so never leave uncertain empty. Each text has at most 3 sentences.
 - Say only what the events show. Put guesses and gaps under uncertain, with the closest events.
 - Do not name a CVE and do not claim a device is compromised unless an event proves it.
 - recommended_action: under 25 monitor, 25 to 49 alert, 50 to 79 divert, 80 or more block. For a \

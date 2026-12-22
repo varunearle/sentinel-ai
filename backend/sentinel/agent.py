@@ -180,7 +180,8 @@ class _Strict(BaseModel):
 
 
 Text = Annotated[str, Field(min_length=1, max_length=500)]
-Cited = Annotated[list[int], Field(min_length=1, max_length=40)]
+# A scan alone is more than 60 events. Each cited event is checked, however many there are.
+Cited = Annotated[list[int], Field(min_length=1, max_length=200)]
 
 
 class Claim(_Strict):

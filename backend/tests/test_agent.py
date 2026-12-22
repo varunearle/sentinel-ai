@@ -13,7 +13,7 @@ import pytest
 from conftest import Visitor, quiet_settings
 
 from sentinel import agent
-from sentinel.agent import Notebook, ReportRejected, check_report, investigate_by_rules, use_tool
+from sentinel.agent import Notebook, Report, ReportRejected, check_report, investigate_by_rules, use_tool
 from sentinel.llm import REPORT_SCHEMA, SYSTEM, TOOL_DEFINITIONS, ClaudeInvestigator, build_investigator
 from sentinel.network import Request
 from sentinel.sessions import _Bench
@@ -172,6 +172,27 @@ def test_unknown_tools_and_addresses_are_refused(visitor, name, ip):
     visitor.attack()
     with pytest.raises(KeyError):
         use_tool(case_of(visitor), Notebook(), name, ip)
+
+
+def test_a_report_may_cite_every_event_of_a_scan_but_no_other(visitor):
+    """A real AI report was refused for citing 68 true events of a scan."""
+    visitor.attack()
+    case = case_of(visitor)
+    report = investigate_by_rules(case, Notebook())
+    scan = next(i["events"] for i in case.incident["inputs"] if i["rule"] == "scanning")
+    every = [s for s in case.events if s in scan or case.events[s]["src_ip"] == report["target_ip"]]
+    assert len(every) > 60
+    report["affected_devices"][0]["events"] = every
+    assert check_report(report, case, set(case.events))
+    report["affected_devices"][0]["events"] = [*every, 999_999]
+    with pytest.raises(ReportRejected, match="not part of this incident"):
+        check_report(report, case, set(case.events))
+
+
+def test_the_ai_is_told_the_limits_its_report_is_checked_against():
+    fields = Report.model_json_schema()["properties"]
+    for name in ("summary", "timeline", "uncertain"):
+        assert f"{name} {fields[name]['minItems']} to {fields[name]['maxItems']}" in SYSTEM
 
 
 def test_token_values_and_fingerprints_never_reach_the_investigator(visitor):

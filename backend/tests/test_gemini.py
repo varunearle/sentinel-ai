@@ -117,6 +117,37 @@ def test_provider_trouble_becomes_a_safe_message(visitor, answer, message, caplo
     assert len(requests) == 1  # no hidden retries that cost money
 
 
+@pytest.fixture
+def waits(monkeypatch):
+    """The pauses between tries, without really waiting."""
+    seen = []
+
+    async def pause(seconds):
+        seen.append(seconds)
+
+    monkeypatch.setattr("sentinel.gemini.pause", pause)
+    return seen
+
+
+def test_an_overloaded_service_is_asked_again_after_growing_pauses(visitor, waits):
+    visitor.attack()
+    case = case_of(visitor)
+    good = investigate_by_rules(case, Notebook())
+    ai, requests = gemini(503, 503, ("completed", said(json.dumps(good))))
+    assert asyncio.run(ai.investigate(case, Notebook())) == good
+    assert requests[0] == requests[1] == requests[2]
+    assert 1 <= waits[0] < 2 <= waits[1] < 4
+
+
+def test_an_overloaded_service_is_not_asked_for_ever(visitor, waits, caplog):
+    visitor.attack()
+    ai, requests = gemini(*[503] * 20)
+    with pytest.raises(Exception, match="overloaded") as caught:
+        asyncio.run(ai.investigate(case_of(visitor), Notebook()))
+    assert len(requests) == 5 and len(waits) == 4
+    assert KEY not in str(caught.value) + caplog.text
+
+
 def test_an_ai_that_only_calls_tools_is_stopped(visitor):
     visitor.attack()
     ai, requests = gemini(*[("requires_action", [call("token_history", n)]) for n in range(10)])
