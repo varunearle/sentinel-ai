@@ -140,5 +140,5 @@ export const UNMEASURED: { name: string; why: string }[] = [
   { name: "Detection accuracy in real homes", why: "Needs traffic from real homes and unknown attacks." },
   { name: "Time to block on a real router", why: "The gateway here is a program, not network hardware." },
   { name: "Quality of AI-generated investigations", why: "Needs an AI key on the server and people to rate the reports." },
-  { name: "Attacks the rules were not designed for", why: "Every run repeats the same four known steps." },
+  { name: "Attacks written by someone else", why: "We wrote both the rules and the simulated attacks." },
 ];

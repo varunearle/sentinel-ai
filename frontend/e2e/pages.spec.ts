@@ -1,4 +1,5 @@
 // Results, access by keyboard, phone size, contrast and the other pages.
+import path from "node:path";
 import { readFileSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
@@ -10,7 +11,7 @@ const report = readReport(latest);
 
 test("the results page shows exactly what the recorded runs give", async ({ page }) => {
   await page.goto("/results");
-  await expect(page.getByText("Controlled simulation", { exact: true })).toBeVisible();
+  await expect(page.getByText("Controlled simulation", { exact: true }).first()).toBeVisible();
   const rows = page.getByRole("region", { name: "Measured results table" }).locator("tbody tr");
   const metrics = metricsOf(report);
   await expect(rows).toHaveCount(metrics.length);
@@ -184,4 +185,31 @@ test("privacy and terms still work", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Privacy" })).toBeVisible();
   await page.getByRole("link", { name: "Terms" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Terms" })).toBeVisible();
+});
+
+test("the harder cases show the recorded numbers and every miss", async ({ page }) => {
+  await page.goto("/results");
+  const files = path.join(__dirname, "../public/evidence/accuracy");
+  const saved = (name: string) => JSON.parse(readFileSync(`${files}/${name}.json`, "utf8"));
+  // The page reads copies. They must be the files the measurement wrote.
+  for (const name of ["before-final", "after-final", "before-tuning", "after-tuning", "iot23"])
+    expect(saved(name)).toEqual(JSON.parse(readFileSync(path.join(__dirname, `../../backend/accuracy/results/${name}.json`), "utf8")));
+
+  const [before, after] = [saved("before-final").summary, saved("after-final").summary];
+  const table = page.getByRole("region", { name: "Final test, not used to improve the rules table" });
+  const cells = (row: string) => table.locator("tr", { hasText: row }).locator("td.num").allInnerTexts();
+  expect(await cells("Attacks caught")).toEqual([`${before.caught} of 10`, `${after.caught} of 10`]);
+  expect(await cells("Attacks missed")).toEqual([`${before.missed.length} of 10`, `${after.missed.length} of 10`]);
+  expect(await cells("False alarms")).toEqual([`${before.false_alarms.length} of 10`, `${after.false_alarms.length} of 10`]);
+  const list = page.getByRole("region", { name: "Every case of the final test, with the misses table" });
+  await expect(list.locator("tbody tr")).toHaveCount(20);
+  await expect(list.locator("td.bad")).toHaveCount(after.missed.length + after.false_alarms.length);
+
+  const { rule, model, attack_cases } = saved("iot23");
+  const real = page.getByRole("region", { name: "IoT-23 results table" });
+  await expect(real.locator("tr", { hasText: "Attack cases found" }).locator("td")).toHaveText([
+    `${rule.attacks_found} of ${attack_cases}`,
+    `${model.attacks_found} of ${attack_cases}`,
+  ]);
+  await expect(page.getByText("Research dataset, not live and not our home")).toBeVisible();
 });

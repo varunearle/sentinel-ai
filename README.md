@@ -297,7 +297,7 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`.
 ## Known limits
 
 - No real hardware. The boards are simulated, and on a slow phone they can run slower than real time.
-- No accuracy on real home traffic. It has been tested only on its own scripted scenarios.
+- No accuracy in real homes. It has been tested on its own simulated cases, and its scan limits on part of IoT-23.
 - "Normal" traffic is a fixed list for this home. It is not learned.
 - A slow attacker who stays under the limits and never touches the decoy scores low.
 - "Encrypted" means that the simulated service asks for TLS. No real TLS handshake happens.

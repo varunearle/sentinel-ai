@@ -12,6 +12,7 @@ from collections import defaultdict, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import lru_cache
 from typing import Any
 
 from .deception import Honeytoken, Honeytokens
@@ -561,7 +562,13 @@ def _opened_files(event: Event) -> bool:
 
 
 def _seconds(event: Event) -> float:
-    return datetime.fromisoformat(event.ts).timestamp()
+    return _clock_time(event.ts)
+
+
+@lru_cache(maxsize=8192)
+def _clock_time(ts: str) -> float:
+    """Remembered, because every new request looks back over the same earlier ones."""
+    return datetime.fromisoformat(ts).timestamp()
 
 
 def _first_per(events: list[Event]) -> list[Event]:

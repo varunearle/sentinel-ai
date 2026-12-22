@@ -164,7 +164,8 @@ test.describe("on the page", () => {
     await expect(lock(page)).toContainText("Virtual hardware");
     await expect(lock(page)).toContainText("Reached the lock");
     await expect(lock(page)).toContainText("Open for the owner");
-    expect(await angle(page)).toBe(90);
+    // Worked out from the length of the simulated pulse, so it can round to 91.
+    expect(Math.abs((await angle(page)) - 90)).toBeLessThanOrEqual(1);
     await expect(lock(page).locator(".board-says")).toHaveText("Locked.", { timeout: 12_000 });
     expect(await angle(page)).toBe(0);
     const lcd = () => page.locator("wokwi-lcd1602").first().evaluate((el) => (el as unknown as { text: string }).text);

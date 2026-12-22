@@ -156,6 +156,39 @@ reported version `1dc44802aea5`. The guided demo ran to the end in the 3D home, 
 opened and closed for the owner, and the Hardware tab opened. No page errors. 396 of 396 backend tests and 87 of 87
 browser tests passed on our computer before the release.
 
+## Accuracy on harder cases (branch v2.1, not released)
+
+20 harder attacks and 20 suspicious normal days, committed (`fc5c45f`) before any rule changed. A fixed seed put one of
+each pair in the tuning half and the other in the final half. The rules were frozen in `edf4ce6`, and the final half ran
+once after that. Each case ran 5 times.
+
+| Measure | Final test, before | Final test, after | Tuning half, before | Tuning half, after |
+| --- | --- | --- | --- | --- |
+| Attacks caught | 2 of 10 | **6 of 10** | 2 of 10 | 10 of 10 |
+| Attacks missed | 8 of 10 | **4 of 10** | 8 of 10 | 0 of 10 |
+| False alarms | 0 of 10 | **0 of 10** | 0 of 10 | 0 of 10 |
+| Attacks with an automatic block | 0 | 0 | 1 | 1 |
+
+- Still missed: two passwords each on two devices, one password per device over an hour, an infected bulb that tries two
+  neighbours, and an attacker who stays just below both limits.
+- The one block came 20 minutes after that attack began, in the request that used the fake key. The new signals only
+  raise alerts.
+- One team wrote both the rules and the cases, so the final test is easier than a stranger's attack.
+- The demo attack keeps its scores: 15, 65, 65, 80.
+
+IoT-23, a public research dataset (CC BY 4.0), nine text logs, 806 cases of 10 minutes, 231 of them attacks:
+
+| Measure | Our two scan limits | Logistic regression, not in the product |
+| --- | --- | --- |
+| Found | 16 (6.9%) | 227 (98.3%) |
+| Missed | 215 | 4 |
+| False alarms | 50 of 575 | 29 of 575 |
+| Precision | 24.2% | 88.7% |
+
+220 of the model's 227 hits come from two captures, and it raised false alarms in 13 of 35 cases of the Amazon Echo.
+Only the scan limits could be tested, see the Results page. Repeat with `python -m accuracy.evaluate after --half tuning
+--try` and `python -I accuracy/iot23.py FOLDER` in `backend`. Files are in `backend/accuracy`.
+
 ## Bigger 3D home (branch v2.1, not released)
 
 Share of the window covered by the 3D scene, also during the guided demo, and drawing speed while turning the house.

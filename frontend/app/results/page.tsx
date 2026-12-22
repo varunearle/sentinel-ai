@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HarderCases, RecordedTraffic } from "@/components/Accuracy";
 import latest from "@/evidence/latest.json";
 import { EARLIER, metricsOf, NOT_MEASURED, readReport, UNMEASURED } from "@/lib/results";
 
@@ -22,12 +23,16 @@ export default function Results() {
         <span className="label">Controlled simulation</span>
       </p>
       <p>
-        These numbers come from recorded runs of the same simulated home you can use on the dashboard. They show that the
+        This page has three separate tests: the attack of the demo, harder cases in the same simulated home, and recorded
+        traffic from a research dataset. They are never added together.
+      </p>
+      <p>
+        The first numbers come from recorded runs of the same simulated home you can use on the dashboard. They show that the
         defence does what it was built to do in known scenarios. They do not show how it would do in a real home.
       </p>
 
       <section aria-labelledby="numbers">
-        <h2 id="numbers">Results</h2>
+        <h2 id="numbers">The attack of the demo</h2>
         <p className="muted">{report
             ? `Measured ${inIndia(report.started_at)}. ${report.runs.length} runs started, ${failed} failed.${failed > 0 ? " Failed runs are not in the results below." : ""}`
             : NOT_MEASURED}</p>
@@ -59,6 +64,9 @@ export default function Results() {
           </table>
         </div>
       </section>
+
+      <HarderCases />
+      <RecordedTraffic />
 
       <section aria-labelledby="missing">
         <h2 id="missing">What we have not measured</h2>

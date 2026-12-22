@@ -314,7 +314,7 @@ test.describe("the 3D home on the page", () => {
           return message(page).innerText();
         }, { timeout: 60_000 })
         .toContain("All four steps ran");
-      expect(seen.size).toBeGreaterThan(3);
+      expect(seen.size).toBeGreaterThanOrEqual(3); // the whole house, the decoy and the lock
       expect((await stats(page)).angle).toBe(0);
       expect(await noSidewaysScroll(page)).toBe(true);
     }

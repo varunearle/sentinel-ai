@@ -407,6 +407,10 @@ dialog.words dt { color: var(--ink); font-weight: 700; }
 .results .measures th:nth-child(1) { width: 23%; }
 .results .measures th:nth-child(2) { width: 21%; }
 .results .measures th:nth-child(3) { width: 12%; }
+.results caption { text-align: left; padding: 10px 12px 6px; font-weight: 700; color: var(--ink); }
+.results .compare th:first-child { width: 30%; }
+.results td.bad { color: var(--high); font-weight: 700; }
+.results summary { padding: 11px 0; cursor: pointer; font-weight: 700; }
 .results .on-phone { display: none; }
 .results pre { background: var(--ink); color: #e9f0f3; padding: 12px 14px; border-radius: 4px; font: 13px/1.5 var(--mono); overflow-x: auto; }
 .results dl { display: grid; grid-template-columns: 170px 1fr; gap: 6px 12px; }
@@ -421,6 +425,7 @@ dialog.words dt { color: var(--ink); font-weight: 700; }
   .home3d-scene { min-height: 340px; }
 }
 @media (max-width: 640px) {
+  .results table:not(.measures) { min-width: 620px; }
   main { padding: 0 10px; }
   .top { padding: 6px 12px; }
   .simulated { margin-left: 0; }
