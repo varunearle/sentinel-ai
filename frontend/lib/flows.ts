@@ -1,5 +1,5 @@
 import type { GatewayEvent, LabState } from "./api";
-import { GATEWAY_IP } from "./describe";
+import { GATEWAY_IP, isProbe } from "./describe";
 
 // Turns stored gateway events into the lines on the map. A line exists only
 // because events exist. Nothing here makes up traffic.
@@ -34,7 +34,7 @@ export function incidentOf(event: GatewayEvent, incidents: LabState["incidents"]
       if (entry.src_ip !== event.src_ip) return false;
       if (entry.events.includes(event.seq)) return true;
       // The server lists only the first events of a scan. The rest of the burst belongs to it too.
-      return entry.rule === "scanning" && Math.abs(Date.parse(event.ts) - Date.parse(entry.ts)) <= BURST_MS;
+      return isProbe(entry.rule) && Math.abs(Date.parse(event.ts) - Date.parse(entry.ts)) <= BURST_MS;
     }),
   );
   return found?.number ?? null;

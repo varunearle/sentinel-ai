@@ -1,5 +1,5 @@
 import type { Action, Incident, LabState } from "./api";
-import { clockTime, labelOf } from "./describe";
+import { clockTime, isProbe, labelOf } from "./describe";
 
 // Says what just happened, from stored incidents, events and actions only.
 
@@ -8,6 +8,7 @@ export type Story = { happened: string; detected: string; did: string; tone: Ton
 
 type Moment = { at: number; source: string; text: string; weight: number };
 
+const LOGIN_RULES = ["failed_logins", "slow_guessing", "shared_guessing"];
 const SAME_MOMENT_MS = 1000;
 const SUBJECT: Record<string, string> = {
   attacker: "The attacker",
@@ -48,9 +49,9 @@ function incidentMoments(incident: Incident, lab: LabState): Moment[] {
     else if (entry.rule === "decoy_contact" && login && entry.auth === "accepted")
       [text, weight] = [`${who} logged in to the fake camera (decoy) with a default password.`, 7];
     else if (entry.rule === "decoy_contact") [text, weight] = [`${who} opened the fake camera (decoy).`, 6];
-    else if (entry.rule === "failed_logins") [text, weight] = [`${who} tried several wrong passwords.`, 5];
-    else if (entry.rule === "scanning") [text, weight] = [`${who} searched the home for devices.`, 4];
-    else if (entry.rule === "outbound")
+    else if (LOGIN_RULES.includes(entry.rule)) [text, weight] = [`${who} tried several wrong passwords.`, 5];
+    else if (isProbe(entry.rule)) [text, weight] = [`${who} searched the home for devices.`, 4];
+    else if ((entry.rule === "outbound" || entry.rule === "repeated_outbound"))
       [text, weight] = [`${who} contacted an internet server it does not normally use.`, 4];
     else if (login && entry.auth === "accepted")
       [text, weight] = [`${who} logged in to ${what} with a default password.`, 6];
@@ -123,6 +124,12 @@ const PLAIN_SIGNAL: Record<string, string> = {
   scanning: "device search",
   failed_logins: "many wrong passwords",
   outbound: "unknown internet server",
+  slow_scan: "slow device search",
+  shared_scan: "device search shared by several devices",
+  slow_guessing: "slow password guessing",
+  shared_guessing: "password guessing shared by several devices",
+  repeated_outbound: "repeated contact with an unknown server",
+  stored_files: "stored files opened",
   unexpected: "unusual contacts",
 };
 export const seenSignals = (incident: Incident) =>

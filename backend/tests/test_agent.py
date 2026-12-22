@@ -126,7 +126,7 @@ def test_the_investigator_has_no_way_to_act():
     allowed = {
         "agent.py": {
             "defence": {"RECOMMENDATIONS"},
-            "detection": {"response_level"},
+            "detection": {"PROBE_RULES", "response_level"},
             "facts": {"Facts"},
         },
         "facts.py": {},

@@ -56,6 +56,7 @@ def expectations_for(home: Home) -> Expectations:
         shared=frozenset(home.ip(key) for key in SHARED_DEVICES),
         outbound=frozenset((home.ip(key), ip) for key, ip in EXPECTED_OUTBOUND),
         decoys=frozenset(home.ip(k) for k, h in home.hosts.items() if h.mac in DECOY_MACS),
+        household=frozenset(home.ip(k) for k, h in home.hosts.items() if h.mac in REGISTERED_MACS),
     )
 
 

@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .defence import RECOMMENDATIONS
-from .detection import response_level
+from .detection import PROBE_RULES, response_level
 from .facts import Facts
 
 MAX_TEXT = 120  # longest piece of recorded text an investigator is shown
@@ -319,7 +319,7 @@ def investigate_by_rules(case: CaseFile, notebook: Notebook) -> dict[str, Any]:
         timeline = [*timeline[:6], *timeline[-8:]]
 
     evidence = [
-        case.events[s] for i in seen if i["rule"] != "scanning" for s in i["events"] if s in known
+        case.events[s] for i in seen if i["rule"] not in PROBE_RULES for s in i["events"] if s in known
     ]
     diverted_to = {e["diverted_to"] for e in evidence if e["diverted_to"]}
     affected = []

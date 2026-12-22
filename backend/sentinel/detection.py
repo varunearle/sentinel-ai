@@ -19,6 +19,14 @@ from .network import Event, is_inside
 
 SCAN_ADDRESSES, SCAN_SECONDS = 10, 60
 FAILED_LOGINS, FAILED_SECONDS = 5, 120
+GUESSED_DEVICES = 3
+# Attacks that stay below the limits above by being slow, or by sharing the work.
+# "Separate minutes" keeps one quick burst from ever counting as slow.
+HOUR = 3600
+SLOW_ADDRESSES, SLOW_FAILED_LOGINS, SLOW_UPLOADS = 20, 8, 5
+SLOW_SCAN_MINUTES, SLOW_LOGIN_MINUTES, SLOW_UPLOAD_MINUTES = 5, 4, 5
+TEAM_SECONDS, TEAM_MEMBER_ADDRESSES, TEAM_MEMBER_LOGINS = 600, 3, 2
+TEAM_EVENTS_KEPT = 400
 TOKEN_MINIMUM_SCORE = 80
 
 EVENTS_KEPT_PER_KIND = 400
@@ -44,6 +52,49 @@ RULES = (
     ),
     Rule("decoy_contact", "Decoy contact", 25, "A login or file request reached the decoy."),
     Rule(
+        "slow_scan",
+        "Slow network scanning",
+        25,
+        f"{SLOW_ADDRESSES} or more addresses probed within an hour, in at least"
+        f" {SLOW_SCAN_MINUTES} separate minutes. Replaces the points for scanning.",
+    ),
+    Rule(
+        "shared_scan",
+        "Shared network scanning",
+        25,
+        f"Unknown devices together probed {SLOW_ADDRESSES} or more addresses within"
+        f" {TEAM_SECONDS // 60} minutes. Replaces the points for scanning.",
+    ),
+    Rule(
+        "slow_guessing",
+        "Slow password guessing",
+        25,
+        f"{SLOW_FAILED_LOGINS} or more rejected logins within an hour, in at least"
+        f" {SLOW_LOGIN_MINUTES} separate minutes, on devices it normally does not use."
+        " Replaces the points for login failures.",
+    ),
+    Rule(
+        "shared_guessing",
+        "Shared password guessing",
+        25,
+        f"Unknown devices together had {SLOW_FAILED_LOGINS} or more logins rejected by one device"
+        f" within {TEAM_SECONDS // 60} minutes. Replaces the points for login failures.",
+    ),
+    Rule(
+        "repeated_outbound",
+        "Repeated contact with an unknown server",
+        25,
+        f"{SLOW_UPLOADS} or more contacts with the same unusual internet server within an hour,"
+        f" in {SLOW_UPLOAD_MINUTES} separate minutes. Replaces the points for that server.",
+    ),
+    Rule(
+        "stored_files",
+        "Stored files opened",
+        15,
+        "A device opened files on a real device, which nothing in this home normally does."
+        " Counts only for a source that has not touched the decoy.",
+    ),
+    Rule(
         "scanning",
         "Network scanning",
         15,
@@ -53,7 +104,8 @@ RULES = (
         "failed_logins",
         "Repeated login failures",
         15,
-        f"{FAILED_LOGINS} or more rejected logins within {FAILED_SECONDS} seconds.",
+        f"{FAILED_LOGINS} or more rejected logins within {FAILED_SECONDS} seconds, or rejected"
+        f" logins on {GUESSED_DEVICES} devices it normally does not use within an hour.",
     ),
     Rule(
         "outbound",
@@ -69,6 +121,16 @@ RULES = (
     ),
 )
 
+# Different rules can come from the same kind of event. Each event still supports only one.
+# The first rule of a group that applies gets the events and replaces the others.
+PROBE_RULES = ("slow_scan", "shared_scan", "scanning")
+LOGIN_RULES = ("slow_guessing", "shared_guessing", "failed_logins")
+KIND_OF_RULE = {
+    **dict.fromkeys(PROBE_RULES, "scanning"),
+    **dict.fromkeys(LOGIN_RULES, "failed_logins"),
+    "repeated_outbound": "outbound",
+}
+
 RESPONSES = ((TOKEN_MINIMUM_SCORE, "block"), (50, "divert"), (25, "alert"), (0, "monitor"))
 BANDS = ((75, "critical"), (50, "high"), (25, "alert"), (0, "monitor"))
 
@@ -81,6 +143,7 @@ class Expectations:
     shared: frozenset[str]
     outbound: frozenset[tuple[str, str]]
     decoys: frozenset[str]
+    household: frozenset[str] = frozenset()  # addresses of devices the owner registered
 
     def is_normal(self, event: Event) -> bool:
         if not is_inside(event.dst_ip):
@@ -140,6 +203,12 @@ class Detector:
         self._changed: set[Case] = set()
         self._reports: dict[int, dict[str, Any]] = {}  # incident number -> report
         self._next_number = 1
+        # Probes and rejected logins of unknown devices, to notice when they share the work.
+        self._strangers: dict[str, deque[Event]] = {
+            "scanning": deque(maxlen=TEAM_EVENTS_KEPT),
+            "failed_logins": deque(maxlen=TEAM_EVENTS_KEPT),
+        }
+        self._shared: dict[tuple[str, str], int] = {}  # (kind, address) -> latest event
 
     def observe(self, event: Event) -> bool:
         """Record an event. True when it is evidence of something."""
@@ -153,7 +222,34 @@ class Detector:
             case = self._join_token_owner(case, token)
         case.add(kind, event)
         self._changed.add(case)
+        if kind in self._strangers and event.src_ip not in self._normal.household:
+            self._look_for_team(kind, event)
         return True
+
+    def _look_for_team(self, kind: str, event: Event) -> None:
+        """Mark unknown devices that together do what one alone would be noticed for."""
+        recent = self._strangers[kind]
+        recent.append(event)
+        since = _seconds(event) - TEAM_SECONDS
+        while _seconds(recent[0]) < since:
+            recent.popleft()
+        done: dict[str, set[Any]] = defaultdict(set)
+        for e in recent:
+            if kind == "scanning":
+                done[e.src_ip].add(e.dst_ip)
+            elif e.dst_ip == event.dst_ip:
+                done[e.src_ip].add(e.seq)
+        each, together = (
+            (TEAM_MEMBER_ADDRESSES, SLOW_ADDRESSES)
+            if kind == "scanning"
+            else (TEAM_MEMBER_LOGINS, SLOW_FAILED_LOGINS)
+        )
+        team = {ip: what for ip, what in done.items() if len(what) >= each}
+        if event.src_ip not in team or len(team) < 2 or len(set().union(*team.values())) < together:
+            return
+        for ip in team:
+            self._shared[kind, ip] = event.seq
+            self._changed.add(self._cases[ip])
 
     def _kind(self, event: Event) -> str | None:
         """The one thing this event is evidence of, most specific first."""
@@ -172,6 +268,8 @@ class Detector:
             return "decoy_contact"
         if event.auth == "rejected":
             return "failed_logins"
+        if _opened_files(event):
+            return "stored_files"
         if is_probe:
             return "scanning"
         return None if self._normal.is_normal(event) else "unexpected"
@@ -200,8 +298,14 @@ class Detector:
             return False
         if case.kinds["token_reuse"]:
             return True
-        seen = {k for k, events in case.kinds.items() if events} | {"unexpected"}
-        return sum(r.weight for r in RULES if r.id in seen) >= score
+        most = {"unexpected": 0}
+        for rule in RULES:
+            kind = KIND_OF_RULE.get(rule.id, rule.id)
+            if kind == "unexpected" or case.kinds[kind]:
+                # An odd server and a repeated one can both count.
+                add = most.get(kind, 0) if kind == "outbound" else 0
+                most[kind] = max(most.get(kind, 0), rule.weight + add)
+        return sum(most.values()) >= score
 
     def evidence_for(self, ip: str, after: int) -> Evidence:
         """Score only what this address itself did, and only after event `after`.
@@ -212,7 +316,7 @@ class Detector:
         if case := self._cases.get(ip):
             for kind, events in case.kinds.items():
                 found.kinds[kind] = [e for e in events if e.src_ip == ip and e.seq > after]
-        signals = self._signals(found)
+        signals = self._signals(found, after)
         score, _, _ = _score(signals)
         tokens = signals.get("token_reuse", [])
         events = sorted({e.seq for part in signals.values() for e in part})
@@ -250,7 +354,7 @@ class Detector:
             for seq in part["events"]
         }
 
-    def _signals(self, case: Case) -> dict[str, list[Event]]:
+    def _signals(self, case: Case, after: int = 0) -> dict[str, list[Event]]:
         """Which rules apply, and the events that belong to each."""
         kinds = case.kinds
         if _within(kinds["scanning"], lambda e: e.dst_ip, SCAN_ADDRESSES, SCAN_SECONDS):
@@ -258,11 +362,27 @@ class Detector:
         if _within(kinds["failed_logins"], lambda e: e.seq, FAILED_LOGINS, FAILED_SECONDS):
             case.reached.add("failed_logins")
 
-        signals = {k: kinds[k] for k in ("token_reuse", "decoy_contact", "outbound")}
+        odd_logins = [e for e in kinds["failed_logins"] if not self._normal.is_normal(e)]
+        if _within(odd_logins, lambda e: e.dst_ip, GUESSED_DEVICES, HOUR):
+            case.reached.add("failed_logins")
+        if _slowly(_first_per(kinds["scanning"]), SLOW_ADDRESSES, SLOW_SCAN_MINUTES):
+            case.reached.add("slow_scan")
+        if _slowly(odd_logins, SLOW_FAILED_LOGINS, SLOW_LOGIN_MINUTES):
+            case.reached.add("slow_guessing")
+        for kind, rule in (("scanning", "shared_scan"), ("failed_logins", "shared_guessing")):
+            if any(self._shared.get((kind, ip), 0) > after for ip in case.sources):
+                case.reached.add(rule)
+
+        signals = {k: kinds[k] for k in ("token_reuse", "decoy_contact", "stored_files")}
+        signals["repeated_outbound"], signals["outbound"] = _repeated(kinds["outbound"])
         unexpected = list(kinds["unexpected"])
-        for kind in ("scanning", "failed_logins"):
-            if kind in case.reached:
-                signals[kind] = kinds[kind]
+        if signals["decoy_contact"]:
+            # The trap already says more. This signal is for attackers who avoid it.
+            files = signals.pop("stored_files")
+            unexpected += [e for e in files if not self._normal.is_normal(e)]
+        for kind, rules in (("scanning", PROBE_RULES), ("failed_logins", LOGIN_RULES)):
+            if rule := next((r for r in rules if r in case.reached), None):
+                signals[rule] = kinds[kind]
             else:
                 # Too few to be a pattern, but still odd between these devices.
                 unexpected += [
@@ -288,7 +408,7 @@ class Detector:
             "title": next(r.title for r in RULES if r.id in signals),
             "sources": list(case.sources),
             "targets": sorted(
-                {e.dst_ip for rule, part in signals.items() if rule != "scanning" for e in part}
+                {e.dst_ip for rule, part in signals.items() if rule not in PROBE_RULES for e in part}
             ),
             "opened_at": events[0].ts,
             "updated_at": events[-1].ts,
@@ -314,9 +434,9 @@ class Detector:
         groups: list[tuple[tuple[Any, ...], list[Event]]] = []
         for event, rule in ordered:
             sort: tuple[Any, ...] = (rule, event.src_ip)
-            if rule != "scanning":
+            if rule not in PROBE_RULES:
                 sort = (*sort, event.dst_ip, event.decision, event.diverted_to, event.outcome)
-            if rule not in ("scanning", "failed_logins"):
+            if rule not in (*PROBE_RULES, *LOGIN_RULES):
                 sort = (*sort, event.path, event.auth, event.token_sha256)
             if groups and groups[-1][0] == sort:
                 groups[-1][1].append(event)
@@ -332,10 +452,10 @@ class Detector:
             "rule": rule,
             "src_ip": first.src_ip,
             # Three separate facts: who was asked, what the gateway did, who answered.
-            "dst_ip": None if rule == "scanning" else first.dst_ip,
+            "dst_ip": None if rule in PROBE_RULES else first.dst_ip,
             "decision": first.decision if len(decisions) == 1 else "mixed",
-            "answered_by": None if rule == "scanning" else answered_by(first),
-            "auth": first.auth if rule != "scanning" else "none",
+            "answered_by": None if rule in PROBE_RULES else answered_by(first),
+            "auth": first.auth if rule not in PROBE_RULES else "none",
             "text": self._describe(rule, events),
             "events": [e.seq for e in events[:EVENTS_CITED]],
             "event_count": len(events),
@@ -344,7 +464,7 @@ class Detector:
     def _describe(self, rule: str, events: list[Event]) -> str:
         """What was tried and how it ended. The gateway's decision has the last word."""
         first = events[0]
-        if rule == "scanning":
+        if rule in PROBE_RULES:
             return _describe_scan(events)
         token = self._tokens.find(first.token_sha256)
         taken = [str(t.number) for e in events if (t := self._tokens.issued_in(e.seq))]
@@ -396,7 +516,7 @@ def _describe_direct(
 ) -> str:
     """For requests the gateway let through to the device they asked for."""
     first = events[0]
-    if rule == "failed_logins":
+    if rule in LOGIN_RULES:
         return f"{len(events)} rejected login{'s' if len(events) > 1 else ''}"
     result = first.auth if first.auth != "none" else "no login result"
     if token:
@@ -419,7 +539,8 @@ def _score(signals: dict[str, list[Event]]) -> tuple[int, int, int]:
 
 def _score_input(rule: Rule, events: list[Event], case: Case) -> dict[str, Any]:
     # Older events may have been dropped, and unexpected traffic borrows from other kinds.
-    total = len(events) + case.totals[rule.id] - len(case.kinds[rule.id])
+    kind = KIND_OF_RULE.get(rule.id, rule.id)
+    total = len(events) + case.totals[kind] - len(case.kinds[kind])
     return {
         "rule": rule.id,
         "title": rule.title,
@@ -432,11 +553,51 @@ def _score_input(rule: Rule, events: list[Event], case: Case) -> dict[str, Any]:
     }
 
 
+def _opened_files(event: Event) -> bool:
+    """Files that really came from a device. A diverted request got only the decoy's."""
+    path = event.path or ""
+    opened = path == "/files" or path.startswith("/files/")
+    return opened and event.decision == "allow" and event.status == 200
+
+
+def _seconds(event: Event) -> float:
+    return datetime.fromisoformat(event.ts).timestamp()
+
+
+def _first_per(events: list[Event]) -> list[Event]:
+    """The first event for each address, so trying one again adds nothing."""
+    first: dict[str, Event] = {}
+    for event in events:
+        first.setdefault(event.dst_ip, event)
+    return list(first.values())
+
+
+def _slowly(events: list[Event], needed: int, minutes: int) -> bool:
+    """Whether some hour holds `needed` events that fall in enough separate minutes."""
+    window: deque[float] = deque()
+    for event in events:
+        window.append(_seconds(event))
+        while window[0] < window[-1] - HOUR:
+            window.popleft()
+        if len(window) >= needed and len({at // 60 for at in window}) >= minutes:
+            return True
+    return False
+
+
+def _repeated(events: list[Event]) -> tuple[list[Event], list[Event]]:
+    """Contacts with servers a device keeps going back to, and all the others."""
+    servers: dict[str, list[Event]] = defaultdict(list)
+    for event in events:
+        servers[event.dst_ip].append(event)
+    again = {ip for ip, e in servers.items() if _slowly(e, SLOW_UPLOADS, SLOW_UPLOAD_MINUTES)}
+    return [e for e in events if e.dst_ip in again], [e for e in events if e.dst_ip not in again]
+
+
 def _within(events: list[Event], key: Callable[[Event], Any], needed: int, seconds: float) -> bool:
     """Whether `needed` different keys appear inside any window of `seconds`."""
     window: deque[tuple[float, Any]] = deque()
     for event in events:
-        now = datetime.fromisoformat(event.ts).timestamp()
+        now = _seconds(event)
         window.append((now, key(event)))
         while window[0][0] < now - seconds:
             window.popleft()

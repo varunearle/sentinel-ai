@@ -1,5 +1,5 @@
 import type { GatewayEvent, LabState } from "@/lib/api";
-import { addressName, clockTime, gatewayDecision, howItEnded, withNames } from "@/lib/describe";
+import { addressName, clockTime, gatewayDecision, howItEnded, isProbe, withNames } from "@/lib/describe";
 import { Address } from "./Address";
 import { EventLinks } from "./EventLinks";
 
@@ -38,7 +38,7 @@ export function timelineRows(lab: LabState): Row[] {
         asked: entry.decision === "divert" ? entry.dst_ip : null,
         text: entry.text,
         result:
-          entry.rule === "scanning" || !event ? "Recorded" : `${gatewayDecision(event)}. ${howItEnded(event)}`,
+          isProbe(entry.rule) || !event ? "Recorded" : `${gatewayDecision(event)}. ${howItEnded(event)}`,
         events: entry.events,
         total: entry.event_count,
       };

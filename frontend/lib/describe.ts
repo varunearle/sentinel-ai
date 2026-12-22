@@ -90,3 +90,6 @@ export function howItEnded(event: GatewayEvent): string {
   if (event.auth === "rejected") return `${event.status} login rejected`;
   return event.status === null ? "Answered" : String(event.status);
 }
+
+/** Signals made of many probes, so their timeline entries name no single target. */
+export const isProbe = (rule: string) => ["scanning", "slow_scan", "shared_scan"].includes(rule);

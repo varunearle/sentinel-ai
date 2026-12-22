@@ -144,12 +144,19 @@ The house, its rooms and its camera views were designed and written by
 | --- | --- | --- |
 | Fake key used | at least 80 in total | a honeytoken is presented anywhere |
 | Decoy contact | 25 | a login or file request reaches the decoy |
+| Slow network scanning | 25 | 20 addresses are tried within an hour, in 5 separate minutes |
+| Shared network scanning | 25 | unknown devices together try 20 addresses within 10 minutes |
+| Slow password guessing | 25 | 8 logins are refused within an hour, in 4 separate minutes, on devices it does not normally use |
+| Shared password guessing | 25 | one device refuses 8 logins from several unknown devices within 10 minutes |
+| Repeated contact with an unknown server | 25 | the same server is contacted in 5 separate minutes within an hour |
+| Stored files opened | 15 | files on a real device are opened by a source that has not touched the decoy |
 | Network scanning | 15 | 10 addresses are tried within 60 seconds |
-| Repeated login failures | 15 | 5 logins are refused within 120 seconds |
+| Repeated login failures | 15 | 5 logins are refused within 120 seconds, or logins on 3 devices it does not normally use within an hour |
 | Unusual outbound traffic | 15 | a device contacts an internet server it does not normally use |
 | Unexpected device traffic | 10 | two devices talk that normally do not |
 
-Each event counts for one signal only. The points and limits are design choices, not validated values. A household
+Slow and shared signals replace the points of the fast one, so each event counts for one signal only. No new signal can
+block anyone on its own. The points and limits are design choices, not validated values. A household
 device is one whose hardware address is on the owner's list. Names are never used, because a device can call itself
 anything.
 
