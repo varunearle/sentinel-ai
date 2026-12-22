@@ -61,8 +61,10 @@ class Attacker:
 
     def _scan(self) -> list[Line]:
         found = discover(self._link, lambda _mac: None)
-        self._devices = [d for d in found if d.ip != self._link.ip]
-        if not self._devices:
+        answered = [d for d in found if d.ip != self._link.ip]
+        # Being blocked does not make an attacker forget what earlier scans found.
+        self._devices = answered or self._devices
+        if not answered:
             return [Line("Nothing answered.")]
         return [
             Line(

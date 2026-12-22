@@ -266,6 +266,15 @@ def test_household_devices_are_never_acted_on_whatever_the_score(visitor):
     assert {a["source_ip"] for a in waiting} == {home.ip(k) for k in ("owner_phone", "hub", "speaker")}
 
 
+def test_a_scan_while_blocked_does_not_break_the_story(visitor):
+    block = newest(visitor.attack(), "block")
+    body = visitor.attack("scan")
+    assert body["attacker"]["log"][-1]["lines"][0]["text"] == "Nothing answered."
+    visitor.decide(block, "undo")
+    again = newest(visitor.attack("token"), "block")
+    assert (again["status"], again["id"] != block["id"]) == ("active", True)
+
+
 def test_undoing_a_diversion_withdraws_the_block_request_beside_it(visitor):
     home = visitor.lab.home
     link = home.link("owner_phone")
