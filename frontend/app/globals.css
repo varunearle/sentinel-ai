@@ -138,6 +138,10 @@ dialog dd { margin: 0; overflow-wrap: anywhere; }
 }
 .loop p { margin: 2px 0; }
 .claims li { padding: 6px 0; }
+/* All ten columns fit a laptop. Who really answered must not be off the screen. */
+table.log { min-width: 960px; }
+table.log th, table.log td { white-space: normal; padding: 5px 7px; vertical-align: top; }
+table.log td:nth-child(2), table.log td:first-child { white-space: nowrap; }
 table.wrap .details { white-space: normal; min-width: 320px; }
 
 /* First screen. It fills the window and leaves the tab names visible below it. */

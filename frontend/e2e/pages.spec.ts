@@ -169,6 +169,15 @@ test.describe("phone", () => {
   }
 });
 
+test("the whole gateway log fits a laptop", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await open(page);
+  await attack(page, 4);
+  await openTab(page, "Gateway Log");
+  const table = page.getByRole("region", { name: "Gateway log table" });
+  expect(await table.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+});
+
 test("privacy and terms still work", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Privacy" }).click();

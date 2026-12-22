@@ -51,7 +51,7 @@ export function GatewayLog({ events, home, incidents, onEvent }: Props) {
         <p className="empty">No traffic yet. Normal home traffic starts within a few seconds.</p>
       ) : (
         <div className="table" tabIndex={0} role="region" aria-label="Gateway log table">
-          <table>
+          <table className="log">
             <thead>
               <tr>
                 <th scope="col">Event</th>
