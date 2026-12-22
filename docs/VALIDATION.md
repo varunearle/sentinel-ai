@@ -10,7 +10,7 @@ All of this was run on 22 December 2026 (IST) on our own simulated system. "NOT 
 | Browser tests, local | 54 passed, 0 failed | [browser-tests-local.txt](checkpoint-5/browser-tests-local.txt) |
 | Browser tests, live site | 50 of 54 passed. The other 4 lost their connection when this computer changed networks, and passed in a [rerun](checkpoint-5/browser-tests-live-rerun.txt) | [browser-tests-live.txt](checkpoint-5/browser-tests-live.txt) |
 | 23 release scenarios on the live site, laptop and phone size | 23 of 23 on both sizes | [live-walk.txt](checkpoint-5/live-walk.txt) and pictures |
-| README followed in a clean clone | installs, builds, starts, tests pass | below |
+| README followed in a clean clone | installs, builds and starts. Backend 363 of 363, browser 52 of 53, see below | below |
 | Known problems in dependencies | none found by `pip-audit` and `npm audit` | below |
 | Secrets in the whole Git history | none found | below |
 | Real AI report | **NOT RUN**, no key was set on the server | below |
@@ -73,7 +73,8 @@ mark are covered only by browser tests that delay or cut the connection. That is
 
 ## Security
 
-A security review and a code review of all changes found **no critical or high code problem**. All findings were fixed:
+A security review and a code review of all changes found **no critical or high code problem**. These findings were fixed, and the ones we
+accepted are listed below the table:
 
 | Severity | Finding | Fix |
 | --- | --- | --- |
@@ -117,7 +118,9 @@ every report says that fixed rules wrote it.
 ## Clean clone
 
 The repository was cloned to an empty folder and the README was followed: new Python environment, packages, tests, `npm ci`,
-build, both servers started, a lab created. Then all browser tests ran in that copy. It was the same computer, so Python, Node
+build, both servers started, a lab created. Then all browser tests ran in that copy.
+This was on an earlier commit: 363 of 363 backend tests and 52 of 53 browser tests passed. The failing one needed the final
+benchmark, which did not exist yet. It passes in the final local run. The clean clone was not repeated after that. It was the same computer, so Python, Node
 and Chrome were already installed.
 
 ## Not tested
