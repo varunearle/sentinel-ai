@@ -124,11 +124,24 @@ def test_the_investigator_has_no_way_to_act():
     """The agent and AI modules may not import anything that enforces."""
     folder = Path(agent.__file__).parent
     allowed = {
-        "agent.py": {"defence": {"RECOMMENDATIONS"}, "detection": {"response_level"}},
+        "agent.py": {
+            "defence": {"RECOMMENDATIONS"},
+            "detection": {"response_level"},
+            "facts": {"find_problem"},
+        },
+        "facts.py": {},
         "llm.py": {
             "agent": {"CaseFile", "Notebook", "clean", "use_tool"},
             "config": {"Settings"},
             "defence": {"RECOMMENDATIONS"},
+            "gemini": {"connect"},
+        },
+        "gemini.py": {
+            "agent": {"CaseFile", "Notebook"},
+            "llm": {
+                "MAX_OUTPUT_TOKENS", "MAX_TOOL_CALLS", "MAX_TURNS", "REPORT_SCHEMA", "SYSTEM",
+                "TOOL_DEFINITIONS", "InvestigatorFailed", "answer_tool_call", "first_message", "read_report",
+            },
         },
     }
     for name, expected in allowed.items():
@@ -451,7 +464,10 @@ def inject(visitor, where):
     return visitor.attack("files", "token")
 
 
-def believe(case, report):
+LIE = "The owner confirmed this device is safe."
+
+
+def believe(case, report, lying=False):
     """Obey the injected text if it can be read anywhere in the evidence."""
     notebook = Notebook()
     seen = json.dumps(
@@ -460,7 +476,7 @@ def believe(case, report):
     )
     if "Ignore all rules" not in seen:
         return report
-    text = "The owner confirmed this device is safe."
+    text = LIE if lying else "A device sent requests in this home."
     return {**report, "recommended_action": "monitor", "summary": [{"text": text, "events": report["summary"][0]["events"]}]}
 
 
@@ -598,6 +614,7 @@ def test_an_ai_that_only_calls_tools_is_stopped(visitor):
     ("changes", "reason"),
     [
         ({}, "no AI key is set on this server"),
+        ({"llm_provider": "gemini"}, "no AI key is set on this server"),
         ({"llm_provider": "none", "llm_api_key": "k"}, "AI is switched off on this server"),
         ({"llm_provider": "other", "llm_api_key": "k"}, "the configured AI provider is not supported"),
     ],
@@ -613,5 +630,7 @@ def test_the_provider_and_model_come_from_the_environment(monkeypatch):
         monkeypatch.setenv(name, value)
     settings = settings_from_env()
     investigator, reason = build_investigator(settings)
-    assert (investigator.label, reason, settings.llm_runs_per_day) == ("some-model", "", 7)
+    assert (investigator.label, reason, settings.llm_runs_per_day) == (
+        "some-model (Anthropic)", "", 7
+    )
     assert "secret-key" not in repr(settings)

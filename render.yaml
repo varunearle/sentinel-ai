@@ -17,6 +17,11 @@ services:
       # Render asks for this. Use the exact Vercel address, with no path.
       - key: ALLOWED_ORIGINS
         sync: false
-      # Optional. Without a key, fixed rules write the investigations. Never put the key in this file.
+      # Optional. Without a key, fixed rules write the investigations. Never put a key in this file.
+      # LLM_PROVIDER is "anthropic", "gemini" or "none". Set the key that belongs to it.
+      - key: LLM_PROVIDER
+        sync: false
       - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
         sync: false

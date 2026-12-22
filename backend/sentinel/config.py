@@ -44,8 +44,8 @@ class Settings:
     hide_tokens: bool = True
 
     # The optional AI investigator. Without a key the rule-based one is used.
-    llm_provider: str = "anthropic"
-    llm_model: str = "claude-opus-5-6"
+    llm_provider: str = "anthropic"  # or "gemini", or "none"
+    llm_model: str = ""  # empty means the provider's default in llm.py
     llm_api_key: str = field(default="", repr=False)
     llm_timeout_seconds: float = 45.0
     # The site is public, so the number of paid runs is limited at every level.
@@ -57,7 +57,19 @@ class Settings:
     llm_runs_per_day: int = 100
 
 
+KEY_NAMES = {"anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}
+
+
+def _llm_from_env() -> tuple[str, str]:
+    """The chosen provider and its key. Without a choice, the first provider that has a key."""
+    keys = {name: os.environ.get(variable, "").strip() for name, variable in KEY_NAMES.items()}
+    provider = os.environ.get("LLM_PROVIDER", "").strip().lower()
+    provider = provider or next((name for name, key in keys.items() if key), "anthropic")
+    return provider, keys.get(provider, "")
+
+
 def settings_from_env() -> Settings:
+    provider, key = _llm_from_env()
     origins = os.environ.get("ALLOWED_ORIGINS", "http://localhost:3000")
     parsed = tuple(o.strip().rstrip("/") for o in origins.split(",") if o.strip())
     if not parsed or "*" in parsed:
@@ -67,9 +79,9 @@ def settings_from_env() -> Settings:
         allowed_origins=parsed,
         client_ip_header=os.environ.get("CLIENT_IP_HEADER", ""),
         version=os.environ.get("RENDER_GIT_COMMIT", "")[:12] or "unknown",
-        llm_provider=os.environ.get("LLM_PROVIDER", "anthropic").strip().lower(),
-        llm_model=os.environ.get("LLM_MODEL", "").strip() or Settings.llm_model,
-        llm_api_key=os.environ.get("ANTHROPIC_API_KEY", "").strip(),
+        llm_provider=provider,
+        llm_model=os.environ.get("LLM_MODEL", "").strip(),
+        llm_api_key=key,
         llm_runs_per_day_per_client=int(
             os.environ.get("LLM_RUNS_PER_DAY_PER_CLIENT") or Settings.llm_runs_per_day_per_client
         ),

@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .defence import RECOMMENDATIONS
 from .detection import response_level
+from .facts import find_problem
 
 MAX_TEXT = 120  # longest piece of recorded text an investigator is shown
 MAX_EVENTS_LISTED = 40
@@ -42,6 +43,7 @@ class CaseFile:
     devices: Mapping[str, Mapping[str, Any]]  # by address
     tokens: tuple[Mapping[str, Any], ...]
     sources: tuple[Mapping[str, Any], ...]  # ip, household, score
+    defence: tuple[Mapping[str, Any], ...] = ()  # what the policy engine did about them
 
 
 @dataclass(frozen=True)
@@ -224,6 +226,11 @@ def check_report(raw: Any, case: CaseFile, stored: Collection[int]) -> dict[str,
     if invented := sorted(cited - (set(case.events) & set(stored))):
         listed = ", ".join(map(str, invented[:5]))
         raise ReportRejected(f"it cited events that are not part of this incident ({listed})")
+    for part in parts:
+        about = part.ip if isinstance(part, AffectedDevice) else None
+        uncertain = any(part is u for u in report.uncertain)
+        if problem := find_problem(part.text, case, part.events, about, uncertain):
+            raise ReportRejected(problem)
     shown = report.model_dump()
     for part in (*shown["summary"], *shown["timeline"], *shown["affected_devices"], *shown["uncertain"]):
         part["text"] = _plain(part["text"])

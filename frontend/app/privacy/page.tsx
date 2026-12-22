@@ -15,15 +15,15 @@ export default function Privacy() {
       </ul>
       <h2>AI</h2>
       <p>
-        If an AI key is set on the server, the simulated events of an incident are sent to Anthropic, which writes the
-        investigation. They hold no data about you. Without a key, fixed rules write it and nothing is sent. Each
+        If an AI key is set on the server, the simulated events of an incident are sent to the AI provider the
+        server uses, Anthropic or Google, which writes the investigation. They hold no data about you. Without a key, fixed rules write it and nothing is sent. Each
         investigation says which one wrote it.
       </p>
       <h2>How long</h2>
       <p>
         A lab ends after 30 minutes without use, or after 2 hours at most. Its records and address are then deleted. A
-        server restart also deletes everything. Clearing site data removes the key from your browser. Anthropic keeps what
-        it receives under its own policy.
+        server restart also deletes everything. Clearing site data removes the key from your browser. The AI
+        provider keeps what it receives under its own policy, and Google may use it to improve its products.
       </p>
       <h2>Hosting</h2>
       <p>Vercel serves this page and Render runs the lab. They may keep their own access logs under their policies.</p>

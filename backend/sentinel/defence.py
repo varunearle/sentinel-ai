@@ -214,6 +214,20 @@ class Defence:
 
     # Checking with real requests
 
+    def responses_to(self, sources: Collection[str]) -> list[dict[str, Any]]:
+        """What was done about these devices, for a report. Plain facts, no way to act."""
+        return [
+            {
+                "kind": a.kind,
+                "status": a.status,
+                "source_ip": a.source_ip,
+                "enforced": a.enforced_at is not None,
+                "approved": a.approved,
+            }
+            for a in self._actions.values()
+            if a.source_ip in sources
+        ]
+
     def _confirm(self, action: Action) -> tuple[str, int] | None:
         """Test an action in force. When it was confirmed, by both clocks, or None."""
         expected = "blocked" if action.kind == "block" else "diverted"

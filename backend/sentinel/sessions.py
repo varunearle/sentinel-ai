@@ -490,6 +490,7 @@ class _Bench:
                 }
                 for ip in sources
             ),
+            defence=tuple(world.defence.responses_to(sources)),
         )
 
     def _check_status(self, scanned: dict[str, Any] | None) -> str:
