@@ -179,6 +179,10 @@ requests, one about every 4 seconds, looked like the attack repeating. Now the g
 up as a signal passes, the demo's camera keeps it in view, and everyday traffic is fainter and named as such. The router
 is called "Hub", like in the rest of the app. 100 of 100 browser tests passed on our computer.
 
+On the public site, checked the same day at laptop and phone size: the demo ran to the end, the gateway was named in all
+618 looks at the house, every effect appeared, and there were no page errors. Both reports came from the AI. The server
+code did not change.
+
 ## v2.2: attack effects in the 3D home
 
 Checked on 22 December 2026 on our computer. 99 of 99 browser tests passed. Every effect is started by a recorded event:
