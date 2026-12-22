@@ -227,7 +227,12 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         decision: Decision,
         after: After = 0,
     ) -> Response:
-        limit_actions(request, lab)
+        # Counted apart, so attack steps of others on the same address cannot
+        # stop an owner from approving, rejecting or undoing.
+        limit_or_refuse(request, f"decisions:{lab.id}", config.actions_per_minute_per_lab)
+        limit_or_refuse(
+            request, f"decisions-from:{lab.client}", config.actions_per_minute_per_client
+        )
         try:
             app.state.labs.decide(lab, action_id, decision.value)
         except NotFound:

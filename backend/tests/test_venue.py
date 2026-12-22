@@ -31,6 +31,19 @@ def test_forty_visitors_share_an_address_and_one_of_them_cannot_spoil_it(tmp_pat
         assert app.state.config.max_labs_per_client < app.state.config.max_labs
 
 
+def test_an_owner_can_decide_when_neighbours_used_up_the_attack_steps(tmp_path):
+    config = Settings(db_path=str(tmp_path / "d.db"), actions_per_minute_per_client=8)
+    with TestClient(create_app(config)) as api:
+        owner, other = ({"authorization": f"Bearer {t}"} for t in open_labs(api, 2))
+        waiting = api.post("/api/scenario/phone", headers=owner).json()["actions"][0]
+        steps = [api.post("/api/attack/scan", headers=other).status_code for _ in range(8)]
+        assert steps[-1] == 429
+        path = f"/api/actions/{waiting['id']}"
+        assert api.post(f"{path}/approve", headers=owner).status_code == 200
+        tries = [api.post(f"{path}/undo", headers=owner).status_code for _ in range(9)]
+        assert tries[0] == 200 and tries[-1] == 429  # and decisions have an end too
+
+
 def test_a_list_kept_in_memory_is_never_older_than_the_stored_one(tmp_path):
     app = create_app(Settings(db_path=str(tmp_path / "c.db")))
     with TestClient(app) as api:
