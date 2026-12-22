@@ -158,6 +158,38 @@ def test_new_lab_limit_uses_the_trusted_header(settings):
         assert [new("198.51.100.1"), new("198.51.100.1"), new("198.51.100.2")] == [201, 429, 201]
 
 
+def test_ipv6_visitors_are_limited_by_network(settings):
+    limited = replace(settings, new_labs_per_minute=1, client_ip_header="cf-connecting-ip")
+    with TestClient(create_app(limited)) as api:
+        def new(address):
+            return api.post("/api/session", headers={"CF-Connecting-IP": address}).status_code
+
+        assert new("2001:db8:0:1::1") == 201
+        assert new("2001:db8:0:1:ffff::9") == 429
+        assert new("2001:db8:0:2::1") == 201
+
+
+def test_scans_are_limited_across_all_labs_of_one_address(settings):
+    with TestClient(create_app(replace(settings, scans_per_minute_per_client=2))) as api:
+        codes = [api.post("/api/scan", headers=start(api)).status_code for _ in range(3)]
+        assert codes == [200, 200, 429]
+
+
+def test_full_reads_are_limited_but_live_updates_go_on(settings):
+    with TestClient(create_app(replace(settings, full_reads_per_minute_per_client=1))) as api:
+        visitor = start(api)
+        assert [api.get("/api/state", headers=visitor).status_code for _ in range(2)] == [200, 429]
+        assert api.get("/api/state?after=1", headers=visitor).status_code == 200
+
+
+def test_a_stranger_on_the_same_address_cannot_lock_out_a_lab(settings):
+    with TestClient(create_app(replace(settings, anonymous_per_minute_per_client=3))) as api:
+        visitor = start(api)
+        codes = [api.get("/api/state").status_code for _ in range(4)]
+        assert codes == [401, 401, 401, 429]
+        assert api.get("/api/state", headers=visitor).status_code == 200
+
+
 def test_forwarded_address_is_ignored_unless_configured(settings):
     with TestClient(create_app(replace(settings, new_labs_per_minute=1))) as api:
         codes = [
@@ -248,3 +280,14 @@ def test_one_client_cannot_take_every_lab(lab_parts):
     with pytest.raises(LabsFull):
         labs.create("a")
     labs.create("b")
+
+
+def test_full_server_takes_a_slot_back_from_the_heaviest_address(lab_parts):
+    settings, store, clock = lab_parts
+    labs = LabManager(replace(settings, max_labs=3), store, clock)
+    first, _ = labs.create("greedy")
+    clock.now += 1
+    tokens = [labs.create("greedy")[0] for _ in range(2)]
+    newcomer, _ = labs.create("judge")
+    assert labs.get(first) is None
+    assert all(labs.get(t) for t in (*tokens, newcomer))

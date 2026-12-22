@@ -1,6 +1,7 @@
 """The HTTP API. One process, one port."""
 
 import asyncio
+import ipaddress
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -72,15 +73,20 @@ async def _run_traffic(app: FastAPI, config: Settings) -> None:
 def client_address(request: Request) -> str:
     header = request.app.state.config.client_ip_header
     forwarded = request.headers.get(header, "").strip()[:64] if header else ""
-    return forwarded or (request.client.host if request.client else "unknown")
+    address = forwarded or (request.client.host if request.client else "unknown")
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if parsed.version == 6 and not parsed.ipv4_mapped:
+        # One IPv6 household or host usually controls a whole /64.
+        return str(ipaddress.ip_network((parsed, 64), strict=False))
+    return str(parsed.ipv4_mapped) if parsed.version == 6 else str(parsed)
 
 
-async def limited_client(request: Request) -> str:
-    client = client_address(request)
-    limit = request.app.state.config.requests_per_minute_per_client
-    if not request.app.state.limiter.allow(f"client:{client}", limit):
+def limit_or_refuse(request: Request, key: str, limit: int) -> None:
+    if not request.app.state.limiter.allow(key, limit):
         raise problem(429, "too_many_requests", "Too many requests. Wait a minute and try again.")
-    return client
 
 
 def read_token(request: Request) -> str:
@@ -88,17 +94,17 @@ def read_token(request: Request) -> str:
     return token if scheme.lower() == "bearer" and len(token) <= 100 else ""
 
 
-async def current_lab(request: Request, _client: Annotated[str, Depends(limited_client)]) -> Lab:
+async def current_lab(request: Request) -> Lab:
+    config = request.app.state.config
     lab = request.app.state.labs.get(read_token(request))
     if lab is None:
+        client = client_address(request)
+        limit_or_refuse(request, f"anonymous:{client}", config.anonymous_per_minute_per_client)
         raise problem(401, "session_ended", "This lab session has ended. Start a new one.")
-    limit = request.app.state.config.requests_per_minute_per_lab
-    if not request.app.state.limiter.allow(f"lab:{lab.id}", limit):
-        raise problem(429, "too_many_requests", "Too many requests. Wait a minute and try again.")
+    limit_or_refuse(request, f"lab:{lab.id}", config.requests_per_minute_per_lab)
     return lab
 
 
-Client = Annotated[str, Depends(limited_client)]
 CurrentLab = Annotated[Lab, Depends(current_lab)]
 After = Annotated[int, Query(ge=0, le=10_000_000)]
 
@@ -109,7 +115,8 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         return {"status": "ok", "source_type": SOURCE_TYPE}
 
     @app.post("/api/session", status_code=201)
-    async def create_session(client: Client) -> dict[str, Any]:
+    async def create_session(request: Request) -> dict[str, Any]:
+        client = client_address(request)
         if not app.state.limiter.allow(f"new:{client}", config.new_labs_per_minute):
             raise problem(429, "too_many_requests", "Too many new labs. Wait a minute.")
         try:
@@ -128,7 +135,11 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         return app.state.labs.state(lab, 0)
 
     @app.get("/api/state")
-    async def read_state(lab: CurrentLab, after: After = 0) -> dict[str, Any]:
+    async def read_state(
+        request: Request, lab: CurrentLab, after: After = 0
+    ) -> dict[str, Any]:
+        if after == 0:
+            limit_or_refuse(request, f"full:{lab.client}", config.full_reads_per_minute_per_client)
         return app.state.labs.state(lab, after)
 
     @app.get("/api/events/{seq}")
@@ -141,7 +152,8 @@ def _add_routes(app: FastAPI, config: Settings) -> None:
         return event
 
     @app.post("/api/scan")
-    async def scan(lab: CurrentLab, after: After = 0) -> dict[str, Any]:
+    async def scan(request: Request, lab: CurrentLab, after: After = 0) -> dict[str, Any]:
+        limit_or_refuse(request, f"scans:{lab.client}", config.scans_per_minute_per_client)
         if not app.state.limiter.allow(f"scan:{lab.id}", config.scans_per_minute_per_lab):
             raise problem(429, "too_many_scans", "Too many scans. Wait a minute and try again.")
         app.state.labs.scan(lab)

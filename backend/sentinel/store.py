@@ -27,6 +27,7 @@ from .network import Event
 
 MAX_EVENTS_PER_LAB = 5000
 MAX_EVENTS_PER_READ = 500
+MAX_EVENTS_FIRST_READ = 200
 
 metadata = MetaData()
 
@@ -91,13 +92,14 @@ class Store:
 
     def events_after(self, lab_id: str, after: int) -> list[dict[str, Any]]:
         """Oldest first. With after=0, the most recent events."""
+        limit = MAX_EVENTS_PER_READ if after > 0 else MAX_EVENTS_FIRST_READ
         query = select(events_table).where(events_table.c.lab_id == lab_id)
         if after > 0:
             query = query.where(events_table.c.seq > after).order_by(events_table.c.seq)
         else:
             query = query.order_by(events_table.c.seq.desc())
         with self._engine.connect() as db:
-            rows = [_event_row(r) for r in db.execute(query.limit(MAX_EVENTS_PER_READ))]
+            rows = [_event_row(r) for r in db.execute(query.limit(limit))]
         return rows if after > 0 else rows[::-1]
 
     def event(self, lab_id: str, seq: int) -> dict[str, Any] | None:

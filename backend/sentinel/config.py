@@ -21,9 +21,14 @@ class Settings:
     max_labs_per_client: int = 40
 
     new_labs_per_minute: int = 20
-    requests_per_minute_per_client: int = 1500
-    requests_per_minute_per_lab: int = 180
+    # Requests without a valid lab. Visitors with a lab use the lab's own limit,
+    # so a stranger on the same Wi-Fi cannot lock them out.
+    anonymous_per_minute_per_client: int = 300
+    requests_per_minute_per_lab: int = 90
     scans_per_minute_per_lab: int = 10
+    # Costly requests, limited per address across all of its labs.
+    scans_per_minute_per_client: int = 60
+    full_reads_per_minute_per_client: int = 200
 
     traffic_every_seconds: float = 4.0
 

@@ -9,7 +9,7 @@ import hashlib
 import random
 import secrets
 import time
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -81,7 +81,7 @@ class LabManager:
         if sum(lab.client == client for lab in self._labs.values()) >= self._settings.max_labs_per_client:
             raise LabsFull
         if len(self._labs) >= self._settings.max_labs:
-            self._remove_longest_idle()
+            self._make_room(client)
         now = self._clock()
         token = secrets.token_urlsafe(32)
         lab = Lab(id=secrets.token_hex(8), client=client, created=now, last_seen=now)
@@ -120,11 +120,18 @@ class LabManager:
         now = self._clock()
         self._drop([k for k, lab in self._labs.items() if now >= self.expires_at(lab)])
 
-    def _remove_longest_idle(self) -> None:
-        """Make room, but only by ending a lab nobody has open."""
+    def _make_room(self, newcomer: str) -> None:
+        """End an abandoned lab, or else one from an address holding far more."""
         key, lab = min(self._labs.items(), key=lambda item: item[1].last_seen)
         if self._clock() - lab.last_seen < self._settings.evictable_after_seconds:
-            raise LabsFull
+            held = Counter(lab.client for lab in self._labs.values())
+            heaviest, count = held.most_common(1)[0]
+            if count <= held[newcomer] + 1:
+                raise LabsFull
+            key = min(
+                (k for k, lab in self._labs.items() if lab.client == heaviest),
+                key=lambda k: self._labs[k].last_seen,
+            )
         self._drop([key])
 
     def _drop(self, keys: list[str]) -> None:
