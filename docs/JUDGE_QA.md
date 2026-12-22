@@ -82,3 +82,13 @@ visit raised an alert. But that is one scripted guest. We have not measured fals
 It is a simulation, it knows one home, and a very slow attacker could stay under our limits. The next step would be a
 small gateway computer between real devices and the router, one cheap camera, and a decoy beside it. Then we could
 measure real traffic. We have not built that yet.
+
+**21. Is there a hardware version?**
+There is virtual hardware. Five simulated boards run real compiled Arduino firmware in the browser. When the owner opens
+the door, the request goes through the gateway and the lock's motor turns. When the attacker uses the fake key, the lock
+itself refuses it. After the block, the attacker's requests never reach the lock. We have not connected a physical board.
+The same sketches compile for a real Arduino Uno.
+
+**22. Can a hacked board fool SENTINEL?**
+Not through this path. What a board says is only shown on the page, beside what the gateway recorded. It is never sent to
+the server, so it cannot change a score, a block or an approval. We tested this with boards that always lie.

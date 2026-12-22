@@ -98,6 +98,25 @@ fixed rules, whatever the report says.
 **Stack:** Python 3.14, FastAPI, SQLAlchemy and SQLite on Render. Next.js 16, React 19 and TypeScript on Vercel. Tests
 use pytest and Playwright.
 
+## Virtual hardware
+
+Five simulated boards sit **behind** the gateway: a smart lock, a smart bulb, the real camera, the fake camera and a
+gateway panel. Each runs compiled Arduino firmware (`firmware/`) on a simulated ATmega328P chip in the browser, with
+[avr8js](https://github.com/wokwi/avr8js). The parts are drawn by [Wokwi Elements](https://github.com/wokwi/wokwi-elements).
+This is virtual hardware. No real board was used. The same sketches compile for a real Arduino Uno.
+
+1. There is one security engine: the gateway. The boards add no second one.
+2. The board queue is filled only from recorded gateway events that were delivered. Blocked requests never enter it, and
+   diverted requests go to the fake camera board only.
+3. What a board says is not trusted. It is shown beside the gateway's record and is never sent to the server.
+4. Without the boards, detection, scores and blocking work the same.
+5. The page never gets a raw key. The lock board compares a short fingerprint that is different in every lab.
+6. Every lab and every reset has its own queue and its own key.
+
+The lock's line protocol, at 9600 baud: `PAIR <key>`, `COUNT <n>`, `UNLOCK <seq> <key>` and `STATUS <seq>`, answered by
+`OK <seq> OPEN` or `NO <seq> LOCKED`. The number on its display counts requests to open the door that reached the lock.
+Status reads are not counted. To compile the sketches again, run `firmware/build.sh`.
+
 ## How the defence decides
 
 | Score | Unknown device | Household device |
@@ -236,7 +255,7 @@ All answers are JSON. Send `Authorization: Bearer <token>` with every call excep
 | `GET /api/events/{n}` | one recorded event |
 | `POST /api/scan` | checks the devices again |
 | `POST /api/attack/{scan,password,files,token}` | one attack step |
-| `POST /api/scenario/{guest,phone,outbound}` | guest visit, infected owner's phone, unknown upload |
+| `POST /api/scenario/{guest,phone,outbound,door}` | guest visit, infected owner's phone, unknown upload, owner opens the door |
 | `POST /api/actions/{id}/{approve,reject,undo}` | the owner's decision |
 | `POST /api/incidents/{n}/investigate` | asks for a new report |
 | `POST /api/home/{device}/connection` | plugs a simulated device in or out |
@@ -256,7 +275,8 @@ Errors look like `{"error": {"code": "...", "message": "..."}}`.
 
 ## Known limits
 
-- No real hardware, and no accuracy on real home traffic. It has been tested only on its own scripted scenarios.
+- No real hardware. The boards are simulated, and on a slow phone they can run slower than real time.
+- No accuracy on real home traffic. It has been tested only on its own scripted scenarios.
 - "Normal" traffic is a fixed list for this home. It is not learned.
 - A slow attacker who stays under the limits and never touches the decoy scores low.
 - "Encrypted" means that the simulated service asks for TLS. No real TLS handshake happens.
